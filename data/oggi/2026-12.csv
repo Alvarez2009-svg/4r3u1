@@ -1,0 +1,13 @@
+snapshot,api_updated,aat,soreu,aggiornato_alle,day_data,missioni,totale_missioni,soccorsi,totale_traffico_tel,rosso,giallo,verde,bianco,msb,msa,msi,elisoccorso,mezzi_altro,soccorso_primario,soccorso_secondario,informazioni,consulenza,trasporto_organi,trasporto_prenotato,prestazione_ambulatoriale,guardia_medica,da_richiamare,altro,soccorso_alpino,soccorso_acqua,medico_acuto,caduta,evento_violento,incidente_stradale,incidente_acqua,incidente_montano,incidente_speleo,infortunio,intossicazione,animali,calamita_naturale,evento_massa,soccorso_persona,non_noto,motivo_altro,altri_motivi
+2026-12-01T00:01+01:00,2026-12-01T00:00:59+01:00,BERGAMO,ALPI,,,0,0,0,,0,0,0,0,0,0,0,0,0,,,,,,,,,,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+2026-12-01T00:01+01:00,2026-12-01T00:00:59+01:00,BRESCIA,ALPI,,,0,0,0,,0,0,0,0,0,0,0,0,0,,,,,,,,,,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+2026-12-01T00:01+01:00,2026-12-01T00:00:59+01:00,COMO,LAGHI,,,0,0,0,,0,0,0,0,0,0,0,0,0,,,,,,,,,,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+2026-12-01T00:01+01:00,2026-12-01T00:00:59+01:00,CREMONA,PIANURA,,,0,0,0,,0,0,0,0,0,0,0,0,0,,,,,,,,0,,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+2026-12-01T00:01+01:00,2026-12-01T00:00:59+01:00,LECCO,LAGHI,,,0,0,0,,0,0,0,0,0,0,0,0,0,,,,,,,,,,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+2026-12-01T00:01+01:00,2026-12-01T00:00:59+01:00,LODI,PIANURA,,,0,0,0,,0,0,0,0,0,0,0,0,0,,,,,,,,,,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+2026-12-01T00:01+01:00,2026-12-01T00:00:59+01:00,MANTOVA,PIANURA,,,0,0,0,,0,0,0,0,0,0,0,0,0,,,,,,,,0,,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+2026-12-01T00:01+01:00,2026-12-01T00:00:59+01:00,MILANO,METROPOLITANA,,,0,0,0,,0,0,0,0,0,0,0,0,0,,,,,0,,,,,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+2026-12-01T00:01+01:00,2026-12-01T00:00:59+01:00,MONZA,METROPOLITANA,,,0,0,0,,0,0,0,0,0,0,0,0,0,,,,,,,,,,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+2026-12-01T00:01+01:00,2026-12-01T00:00:59+01:00,PAVIA,PIANURA,,,0,0,0,,0,0,0,0,0,0,0,0,0,,,,,,,,,,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+2026-12-01T00:01+01:00,2026-12-01T00:00:59+01:00,SONDRIO,ALPI,,,0,0,0,,0,0,0,0,0,0,0,0,0,,,,,,,,0,,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+2026-12-01T00:01+01:00,2026-12-01T00:00:59+01:00,VARESE,LAGHI,,,0,0,0,,0,0,0,0,0,0,0,0,0,,,,,,,,,,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
