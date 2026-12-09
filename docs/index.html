@@ -311,7 +311,7 @@ details.calc p{margin:6px 0}
       <details class="calc"><summary>Come si calcola</summary>
         <p>La centrale apre una scheda per ogni chiamata di soccorso; il mezzo viene contato solo quando parte. Una scheda senza mezzo non compare fra gli interventi in corso: la si vede solo come differenza tra schede nuove e mezzi partiti. Se entro 30 minuti parte un MSB in più la scheda ha avuto il "mezzo dopo", altrimenti si stima chiusa senza invio (risolta al telefono, rifiuto, annullo, chiamata doppia).</p>
         <p>Senza invio è una stima: sbaglia circa 1 volta su 10, perché alcune schede vengono coperte più tardi. Comprende le chiamate doppie per lo stesso incidente. Quando le letture lo permettono (nessun mezzo rientrato) ogni conteggio è verificato con gli interventi in corso e, se serve, corretto.</p>
-        <p>In tabella: "Senza mezzo" sono le schede che adesso non hanno nessun mezzo, in attesa oppure già chiuse al telefono (nei primi 30 minuti non si distinguono), con l'età possibile in minuti; a Milano l'età non è mostrata perché con tante schede a ogni lettura l'abbinamento è troppo incerto. "+N av." = schede con solo un mezzo avanzato sul posto, in attesa dell'MSB. Le zone con molte schede a ogni lettura hanno stime meno precise (±1–2 schede).</p>
+        <p>In tabella: "Senza mezzo" sono le schede che adesso non hanno nessun mezzo, in attesa oppure già chiuse al telefono (nei primi 30 minuti non si distinguono), con l'età possibile in minuti; a Milano l'età non è mostrata perché con tante schede a ogni lettura l'abbinamento è troppo incerto. "+N av." = schede con solo un mezzo avanzato sul posto e nessun MSB (di solito l'MSB non arriva: l'avanzato gestisce l'intervento). Le zone con molte schede a ogni lettura hanno stime meno precise (±1–2 schede).</p>
       </details>
     </section>
 
@@ -354,7 +354,7 @@ const MOTIVI = [["medico_acuto","Malore / problema medico"],["caduta","Caduta"],
   ["intossicazione","Intossicazione"],["evento_violento","Evento violento"],["infortunio","Infortunio"],
   ["soccorso_persona","Soccorso a persona"],["incidente_montano","Incidente in montagna"],["incidente_acqua","Incidente in acqua"],
   ["animali","Animali"],["evento_massa","Evento di massa"],["calamita_naturale","Calamità naturale"],
-  ["incidente_speleo","Speleo / forra"],["non_noto","Non noto"],["altri_motivi","Altro"],["motivo_altro","Altro (2)"]];
+  ["incidente_speleo","Speleo / forra"],["non_noto","Non noto"],["altri_motivi","Altro"]];
 const MOT_LABEL = Object.fromEntries(MOTIVI);
 const CODES = [["rosso","Rosso","--rosso"],["giallo","Giallo","--giallo"],["verde","Verde","--verde"],["bianco","Bianco","--bianco"]];
 const VEH = [["msb","MSB","Ambulanze di base","--blue"],["msi","MSA1","Con infermiere","--violet"],
@@ -924,7 +924,7 @@ function renderSchede(){
     ["senza", "Chiuse senza invio", b.senza_invio, "var(--orange)", `stima${b.doppie ? ` · ${fmt(b.doppie)} chiamat${b.doppie === 1 ? "a doppia" : "e doppie"}` : ""}`,
       `Nessun mezzo in 30 minuti: risolte al telefono, rifiuto, annullo o chiamata doppia.${b.doppie ? ` ${fmt(b.doppie)} sono chiamate doppie per lo stesso incidente (più schede, un solo intervento).` : ""} Sbaglia circa 1 volta su 10: alcune vengono coperte più tardi.`],
     ["attesa", "Senza mezzo adesso", attesa, "var(--warn)", attesa ? (etaTxt(b) || "in attesa o già chiuse") : "nessuna",
-      `Schede che adesso non hanno ancora un MSB: in attesa oppure già chiuse al telefono (nei primi 30 minuti non si distinguono).${b.avanzato_attesa_msb ? ` Altre ${fmt(b.avanzato_attesa_msb)} hanno solo un mezzo avanzato sul posto, in attesa dell'MSB (contate fra quelle con un mezzo).` : ""}${b.annullate ? ` Oggi AREU ha tolto ${fmt(b.annullate)} schede senza mezzo (annullate o unite ad altre).` : ""}`],
+      `Schede che adesso non hanno ancora un MSB: in attesa oppure già chiuse al telefono (nei primi 30 minuti non si distinguono).${b.avanzato_attesa_msb ? ` Altre ${fmt(b.avanzato_attesa_msb)} hanno solo un mezzo avanzato sul posto e nessun MSB (contate fra quelle con un mezzo).` : ""}${b.annullate ? ` Oggi AREU ha tolto ${fmt(b.annullate)} schede senza mezzo (annullate o unite ad altre).` : ""}`],
   ];
   $("schKv").innerHTML = `<div class="kv">
     <div><div class="v">${fmt(b.schede)}</div><div class="l">schede aperte oggi</div></div>
@@ -980,7 +980,7 @@ function renderSchede(){
   const tr = (a, x, sel, bold) => `<tr data-a="${a}" class="${sel ? "sel" : ""}"${bold ? ' style="font-weight:700"' : ""}><td${bold ? ' style="border-top:1px solid var(--line)"' : ""}>${NICE(a)}</td>${[
       fmt(x.schede), fmt(x.con_mezzo_subito), fmt((x.coperte_dopo || 0) + (x.in_carico_altro || 0)), rng(x), x.schede ? `${Math.round(x.senza_invio / x.schede * 100)}%` : "–",
       (x.senza_mezzo ? `<span style="color:var(--warn)">${fmt(x.senza_mezzo)}</span>${x.eta_min != null && !bold ? ` <span style="color:var(--muted)">${x.eta_max < 10 ? "nuove" : `${x.eta_min}–${x.eta_max}′`}</span>` : ""}` : "0")
-        + (x.avanzato_attesa_msb ? ` <span style="color:var(--muted)" title="con solo mezzo avanzato, in attesa dell'MSB">+${x.avanzato_attesa_msb} av.</span>` : ""),
+        + (x.avanzato_attesa_msb ? ` <span style="color:var(--muted)" title="con solo mezzo avanzato, nessun MSB">+${x.avanzato_attesa_msb} av.</span>` : ""),
       fmt(x.rinforzi)
     ].map(v => `<td${bold ? ' style="border-top:1px solid var(--line)"' : ""}>${v}</td>`).join("")}</tr>`;
   $("schTab").innerHTML = `<table><thead><tr><th>Zona</th><th>Schede</th><th title="Mezzo partito nella stessa lettura">Subito</th><th title="Mezzo arrivato entro 30 minuti">Dopo</th><th title="Stima: nessun mezzo in 30 minuti">Senza invio</th><th>%</th><th title="Schede che adesso non hanno nessun mezzo">Senza mezzo</th><th title="MSB su interventi già attivi">Rinforzi</th></tr></thead><tbody>${
