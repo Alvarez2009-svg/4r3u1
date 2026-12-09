@@ -124,6 +124,11 @@ def payload(sim, t, rnd):
         for k in ("informazioni", "consulenza", "guardia_medica", "trasporto_organi"):
             if rnd.random() < .5:
                 r[k] = ""   # come l'API vera, a volte stringhe vuote
+        # come l'API vera (verificato su 105 mila intervalli): aggiornato_alle e' il minuto della richiesta piu'
+        # recente tra le schede contate nella riga (oggi: l'ultima chiamata; in corso: l'intervento aperto piu'
+        # recente, che torna indietro quando si chiude), non l'ora di aggiornamento della zona
+        if eventi:
+            agg = max(m["start"] for m in eventi.values()).astimezone(TZ)
         r.update(aat=aat, soreu=soreu, day=day, aggiornato_alle=agg.strftime("%H:%M"),
                  day_data=day_data.strftime("%d/%m/%Y"))
         return r
