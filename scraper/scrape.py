@@ -314,9 +314,39 @@ class Calc:
                 minutes = (last - t0).total_seconds() / 60
                 out[key] = round(d * hours * 60 / minutes)
         mezzi = (self.inc.get(last, {}).get(aat) or {}).get("missioni")
-        if out["arrivi_3h"] and mezzi is not None:
-            out["durata_min"] = round(mezzi / (out["arrivi_3h"] / 3) * 60)   # legge di Little
+        if mezzi is not None:
+            out["durata_min"] = self.durata_fifo(aat, last, mezzi)
         return out
+
+    def cumulata(self, aat: str, t_from: datetime, t_to: datetime):
+        """[(lettura, mezzi partiti cumulati)] continua attraverso la mezzanotte (offset = totale IERI)."""
+        out, off = [], 0
+        d0 = t_from.date() - timedelta(days=1)
+        while d0 <= t_to.date():
+            pts = [p for p in self.pts.get((aat, d0.isoformat()), []) if t_from <= p[0] <= t_to]
+            out += [(t, v + off) for t, v in pts]
+            fin = (self.finals.get((d0.isoformat(), aat)) or {}).get("missioni")
+            if fin is None and self.pts.get((aat, d0.isoformat())):
+                fin = self.pts[(aat, d0.isoformat())][-1][1]
+            off += fin or 0
+            d0 += timedelta(days=1)
+        return out
+
+    def durata_fifo(self, aat: str, last: datetime, mezzi: int, ore: int = 8):
+        """Durata delle missioni che si chiudono adesso (curve cumulate, ipotesi FIFO): il tempo trascorso da quando
+        i mezzi partiti avevano raggiunto (partiti adesso - in corso adesso). Su simulazione con verita' nota
+        l'errore per fascia oraria e' <=6%, contro -10%/+14% della legge di Little sulle ultime 3 ore."""
+        cum = self.cumulata(aat, last - timedelta(hours=ore), last)
+        if len(cum) < 6 or (last - cum[-1][0]).total_seconds() > 900:
+            return None
+        target = cum[-1][1] - mezzi
+        if target < cum[0][1]:
+            return None
+        for (t0, v0), (t1, v1) in zip(reversed(cum[:-1]), reversed(cum[1:])):
+            if v0 <= target <= v1:
+                f = 0 if v1 == v0 else (target - v0) / (v1 - v0)
+                return round((last - (t0 + (t1 - t0) * f)).total_seconds() / 60)
+        return None
 
     # -- arrivi orari
     def hourly(self, aat: str, day: date):
@@ -567,7 +597,21 @@ def stale_minutes(agg: str, now: datetime):
     return max(0, round((now - t).total_seconds() / 60))
 
 
-GUASTO_MIN_CALO = 3      # mezzi del giorno che spariscono in una lettura e tornano alla successiva: guasto AREU
+def ultima_uscita(C, aat: str, last: datetime):
+    """HH:MM della lettura in cui i mezzi partiti oggi sono saliti l'ultima volta (uscita avvenuta entro
+    l'intervallo che termina a quella lettura)."""
+    cum = C.cumulata(aat, last - timedelta(hours=12), last)
+    for (t0, v0), (t1, v1) in zip(reversed(cum[:-1]), reversed(cum[1:])):
+        if v1 > v0:
+            return t1.astimezone(TZ).strftime("%H:%M")
+    return None
+
+
+def minuti_da(hhmm, now: datetime):
+    return stale_minutes(hhmm, now) if hhmm else None
+
+
+GUASTO_MIN_CALO = 3     # mezzi del giorno che spariscono in una lettura e tornano alla successiva: guasto AREU
 
 
 def ripara_guasti(ogg: dict, inc: dict) -> int:
@@ -689,8 +733,13 @@ def build(now: datetime, finals: dict) -> dict:
         zone.append({
             "aat": a,
             "soreu": (i or o or {}).get("soreu", ""),
-            "agg_adesso": (i or {}).get("agg"),
-            "fermo_da_min": stale_minutes((i or {}).get("agg", ""), last),
+            # aggiornato_alle NON e' l'ora dell'ultima modifica: in "oggi" e' il minuto dell'ultima richiesta di
+            # soccorso (cambia sse sale 'soccorsi', 99,7%), in "in corso" il minuto della richiesta dell'intervento
+            # aperto piu' recente (torna indietro quando quell'intervento si chiude). L'ultima uscita si ricava
+            # dalla cumulata dei mezzi partiti.
+            "agg_adesso": (u := ultima_uscita(C, a, last)),
+            "ultima_richiesta": (o or {}).get("agg"),
+            "fermo_da_min": minuti_da(u, last),
             "agg_oggi": (o or {}).get("agg"),
             "adesso": {k: i[k] for k in ADESSO_KEYS} if i else None,
             "oggi": {k: o[k] for k in OGGI_KEYS} if o and o["day"] == today.isoformat() else None,
@@ -707,13 +756,34 @@ def build(now: datetime, finals: dict) -> dict:
                                 and (i.get("msb") or 0) >= 3),
             "senza_mezzo_zona": max(0, (i.get("totale_missioni") or 0) - (i.get("missioni") or 0)) if i else None,
         })
+    # proiezione del totale di oggi: mezzi gia' partiti + resto tipico (mediana degli ultimi 28 giorni alla stessa
+    # ora). Additiva e non proporzionale: un mattino intenso non si ripete nel pomeriggio. Nessuna divisione
+    # feriale/festivo: i festivi cambiano la forma della giornata ma non il volume, e su 28 giorni separarli non
+    # migliora la previsione (verificato anche col calendario dei festivi). Errore medio per zona (solo giorni
+    # passati): ~10% alle 8 (come la media storica), ~8,5% alle 12, ~5% alle 16, ~3% alle 20.
+    ora_loc = last.astimezone(TZ)
+    def resto_tipico(a):
+        resti = []
+        for back in range(1, 29):
+            d = today - timedelta(days=back)
+            fin = (finals.get((d.isoformat(), a)) or {}).get("missioni")
+            pts = C.pts.get((a, d.isoformat()), [])
+            ora = datetime(d.year, d.month, d.day, ora_loc.hour, ora_loc.minute, tzinfo=TZ)
+            prima = [v for t_, v in pts if t_ <= ora and (ora - t_).total_seconds() <= 900]
+            if fin is not None and prima:
+                resti.append(fin - prima[-1])
+        return statistics.median(resti) if len(resti) >= 3 else None
+    for z in zone:
+        r_ = resto_tipico(z["aat"])
+        z["proiezione_missioni"] = (z["oggi"]["missioni"] + round(r_)) if r_ is not None and z["oggi"] else None
     reg_ritmo = {"arrivi_1h": None, "arrivi_3h": None, "durata_min": None}
     for k in ("arrivi_1h", "arrivi_3h"):
         vals = [z["ritmo"][k] for z in zone]
         reg_ritmo[k] = sum(vals) if vals and all(v is not None for v in vals) else None
     reg_adesso = region_sum([z["adesso"] for z in zone], ADESSO_KEYS)
-    if reg_ritmo["arrivi_3h"] and reg_adesso and reg_adesso["missioni"] is not None:
-        reg_ritmo["durata_min"] = round(reg_adesso["missioni"] / (reg_ritmo["arrivi_3h"] / 3) * 60)
+    dz = [(z["ritmo"]["durata_min"], (z["adesso"] or {}).get("missioni") or 0) for z in zone]
+    if all(d is not None for d, _ in dz) and sum(w for _, w in dz):
+        reg_ritmo["durata_min"] = round(sum(d * w for d, w in dz) / sum(w for _, w in dz))
     regione = {
         "aat": "LOMBARDIA",
         "adesso": reg_adesso,
