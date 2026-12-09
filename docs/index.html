@@ -6,13 +6,23 @@
 <meta name="theme-color" content="#0a0e13">
 <title>118 Lombardia · Sala situazione</title>
 <style>
+/* Quattro famiglie di colori che non si sovrappongono:
+   gravità (solo codici colore) · tipi di mezzo · scostamento dal solito · un solo colore di avviso.
+   Il blu "dato" è la serie principale dei grafici. */
 :root{
   --bg:#0a0e13; --panel:#10161d; --panel-2:#151d26; --panel-3:#1b2530; --line:#1f2a35; --grid:#18212b;
-  --text:#e8edf2; --text-2:#a3b1bf; --muted:#6e7f8f;
-  --blue:#3987e5; --blue-dim:#1c5cab; --orange:#d95926; --aqua:#199e70; --violet:#9085e9;
-  --rosso:#e66767; --giallo:#c98500; --verde:#199e70; --bianco:#c3c2b7;
-  --ok:#0ca30c; --warn:#fab219; --crit:#d03b3b;
-  --band:rgba(163,177,191,.16);
+  --text:#e8edf2; --text-2:#a9b6c3; --muted:#8796a5;
+  --data:#4f8ff0; --data-soft:#8fb6f3;
+  /* gravità */
+  --rosso:#e5484d; --giallo:#e9d35b; --verde:#46a758; --bianco:#c9c8bd;
+  /* tipi di mezzo */
+  --v-msb:#7fb0ff; --v-msa1:#8b7cf6; --v-msa2:#22b5c4; --v-eli:#f07b3f;
+  /* scostamento dal solito (scala divergente) */
+  --dev-up:#d6589e; --dev-down:#6b93ba;
+  /* avviso operativo (sempre con ⚠) e stime */
+  --alert:#f5a524; --c-senza:#b39a7c;
+  --ok:#2fa84f; --crit:#d03b3b;
+  --band:rgba(169,182,195,.15);
   --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Roboto Mono",monospace;
   --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
   color-scheme:dark;
@@ -20,13 +30,16 @@
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 var(--sans);
-  background-image:radial-gradient(1200px 500px at 70% -200px,rgba(57,135,229,.10),transparent 60%);}
+  background-image:radial-gradient(1200px 500px at 70% -200px,rgba(79,143,240,.09),transparent 60%);}
 button{font:inherit;color:inherit}
 .wrap{max-width:1440px;margin:0 auto;padding:0 clamp(10px,2.2vw,28px) 40px}
 .num{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+/* stime: sempre "≈" e sottolineatura puntinata, con il metodo nel title */
+.est{text-decoration:underline dotted var(--muted);text-underline-offset:5px;text-decoration-thickness:1px;cursor:help}
+.alert{color:var(--alert)}
 
 /* ---------- barra superiore */
-.top{position:sticky;top:0;z-index:20;background:rgba(10,14,19,.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.top{position:sticky;top:0;z-index:20;background:rgba(10,14,19,.88);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .top-in{max-width:1440px;margin:0 auto;padding:10px clamp(10px,2.2vw,28px);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:10px;min-width:0}
 .logo{font:700 13px/1 var(--mono);background:var(--rosso);color:#fff;padding:6px 7px;border-radius:6px;letter-spacing:.02em}
@@ -34,16 +47,17 @@ button{font:inherit;color:inherit}
 .brand h1 span{color:var(--text-2);font-weight:500}
 .clock{margin-left:auto;font:600 20px/1 var(--mono);letter-spacing:.02em}
 .status{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-2);background:var(--panel-2);border:1px solid var(--line);border-radius:999px;padding:5px 10px 5px 8px}
-.status .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 rgba(12,163,12,.6);animation:ping 2s infinite}
-.status.late .dot{background:var(--warn);animation:none}
+.status .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 rgba(47,168,79,.6);animation:ping 2s infinite}
+.status.late .dot{background:var(--alert);animation:none}
 .status.dead .dot{background:var(--crit);animation:none}
 .status b{color:var(--text);font-weight:600}
-@keyframes ping{0%{box-shadow:0 0 0 0 rgba(12,163,12,.55)}80%,100%{box-shadow:0 0 0 7px rgba(12,163,12,0)}}
-@media (prefers-reduced-motion:reduce){.status .dot,.live-dot{animation:none!important}}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(47,168,79,.55)}80%,100%{box-shadow:0 0 0 7px rgba(47,168,79,0)}}
+@media (prefers-reduced-motion:reduce){.status .dot{animation:none!important}}
 @media (max-width:640px){.brand h1 span{display:none}.clock{font-size:16px}.status{order:3;width:100%;justify-content:center}}
 
 /* ---------- selettore zona */
-.zonebar{position:sticky;top:var(--topH,52px);z-index:19;background:rgba(10,14,19,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.zonebar{position:sticky;top:var(--topH,52px);z-index:19;background:rgba(10,14,19,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line);transition:transform .2s ease}
+.zonebar.hide{transform:translateY(-130%)}
 .zonebar-in{max-width:1440px;margin:0 auto;padding:8px clamp(10px,2.2vw,28px);display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
 .zonebar-in::-webkit-scrollbar{display:none}
 .chip{flex:none;border:1px solid var(--line);background:var(--panel);color:var(--text-2);border-radius:999px;padding:6px 12px;font-size:12.5px;cursor:pointer;white-space:nowrap}
@@ -51,69 +65,77 @@ button{font:inherit;color:inherit}
 .chip[aria-pressed="true"]{background:var(--text);color:#0a0e13;border-color:var(--text);font-weight:650}
 .chip.lomb{font-weight:600}
 
-/* ---------- struttura */
+/* ---------- struttura: sezioni distanziate, pannelli stretti dentro la sezione */
 .focus-title{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:20px 0 12px}
 .focus-title h2{font-size:26px;margin:0;font-weight:700;letter-spacing:-.02em}
 .focus-title .sub{color:var(--text-2);font-size:13px}
 .focus-title .reset{margin-left:auto;font-size:12.5px;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 10px;cursor:pointer;color:var(--text-2)}
 .focus-title .reset:hover{color:var(--text)}
+.sec{margin-top:26px}
+.sec-h{display:flex;align-items:center;gap:10px;margin:0 0 10px;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+.sec-h::after{content:"";flex:1;height:1px;background:var(--line)}
 .grid{display:grid;gap:12px;grid-template-columns:repeat(12,minmax(0,1fr))}
 .panel{background:linear-gradient(180deg,var(--panel),#0e141a);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0;position:relative}
 .ph{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-.ph h3{font-size:13.5px;margin:0;font-weight:650}
-.ph .help{color:var(--muted);font-size:12px;width:100%;margin-top:-4px}
-.when{font:600 10.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:4px 7px;border-radius:5px;border:1px solid var(--line);color:var(--text-2);background:var(--panel-2);white-space:nowrap}
-.when.now{color:#fff;border-color:rgba(230,103,103,.45);background:rgba(230,103,103,.14)}
-.live-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--rosso);margin-right:6px;vertical-align:1px;animation:blink 1.4s infinite}
-@keyframes blink{50%{opacity:.25}}
-.c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:span 12}
-@media (max-width:1100px){.c3{grid-column:span 6}.c4,.c5,.c7,.c8{grid-column:span 12}.c6{grid-column:span 12}}
-@media (max-width:640px){.c3{grid-column:span 12}.panel{padding:13px;border-radius:12px}.focus-title h2{font-size:22px}}
+.ph h3{font-size:14px;margin:0;font-weight:650}
+.ph .help{color:var(--text-2);font-size:12.5px;width:100%;margin-top:-2px}
+.when{font:600 11px/1 var(--mono);letter-spacing:.07em;text-transform:uppercase;padding:4px 7px;border-radius:5px;border:1px solid var(--line);color:var(--text-2);background:var(--panel-2);white-space:nowrap}
+.when.now{color:var(--text);border-color:rgba(232,237,242,.25)}
+.when.now::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--text);margin-right:6px;vertical-align:1px}
+.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:span 12}
+@media (max-width:1100px){.c4,.c5,.c6,.c7,.c8{grid-column:span 12}}
+@media (max-width:640px){.panel{padding:13px;border-radius:12px}.focus-title h2{font-size:22px}.sec{margin-top:20px}}
 
-/* ---------- insight */
-.insights{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:12px}
+/* ---------- insight: etichetta, numero grande, frase */
+.insights{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:1100px){.insights{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ins{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--muted);border-radius:12px;padding:12px 14px;min-width:0}
+.ins.up{border-left-color:var(--dev-up)} .ins.down{border-left-color:var(--dev-down)} .ins.alert{border-left-color:var(--alert)}
+.ins.eli{border-left-color:var(--v-eli)} .ins.grav{border-left-color:var(--rosso)} .ins.neutral{border-left-color:var(--muted)}
+.ins .k{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px}
+.ins .n{font:700 26px/1.05 var(--mono);letter-spacing:-.03em}
+.ins .h{font-size:14px;font-weight:600;line-height:1.3;margin-top:4px}
+.ins .d{font-size:12.5px;color:var(--text-2);margin-top:4px}
+.dots{display:none;justify-content:center;gap:6px;margin-top:8px}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--line)}
+.dots i.on{background:var(--text-2)}
 @media (max-width:640px){
-  .insights{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;margin:0 calc(-1 * clamp(10px,2.2vw,28px)) 12px;padding:0 clamp(10px,2.2vw,28px);scrollbar-width:none}
+  .insights{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;margin:0 calc(-1 * clamp(10px,2.2vw,28px));padding:0 clamp(10px,2.2vw,28px);scrollbar-width:none}
   .insights::-webkit-scrollbar{display:none}
   .ins{flex:0 0 84%;scroll-snap-align:center}
+  .dots{display:flex}
 }
-.ins{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--blue);border-radius:12px;padding:12px 14px;min-width:0}
-.ins.hot{border-left-color:var(--rosso)} .ins.cool{border-left-color:var(--blue)} .ins.warn{border-left-color:var(--warn)} .ins.neutral{border-left-color:var(--muted)}
-.ins .k{font:600 10.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:7px;display:flex;gap:6px;align-items:center}
-.ins .h{font-size:15px;font-weight:650;line-height:1.3}
-.ins .d{font-size:12.5px;color:var(--text-2);margin-top:4px}
+
+/* ---------- striscia indicatori */
+.kpis{display:grid;gap:12px;grid-template-columns:1.5fr repeat(4,minmax(0,1fr))}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+.kpi .l{font-size:12.5px;color:var(--text-2);display:flex;align-items:center;gap:6px}
+.kpi .v{font:700 30px/1.1 var(--mono);letter-spacing:-.03em;margin-top:4px}
+.kpi .v small{font:500 14px var(--sans);color:var(--text-2);letter-spacing:0}
+.kpi.main .v{font-size:44px;line-height:1}
+.kpi .s{font-size:12px;color:var(--text-2);margin-top:4px}
+@media (max-width:1100px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi.main{grid-column:1/-1}}
+.delta-up{color:var(--dev-up);font-weight:650}.delta-down{color:var(--dev-down);font-weight:650}.delta-flat{color:var(--text-2);font-weight:600}
 
 /* ---------- flotta */
-.hero{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}
-.hero .big{font:700 64px/0.95 var(--mono);letter-spacing:-.04em}
-.hero .lbl{font-size:13px;color:var(--text-2)}
-.hero .cmp{font-size:13px;color:var(--text-2);margin-top:6px}
-.delta-up{color:var(--rosso);font-weight:650}.delta-down{color:#6da7ec;font-weight:650}.delta-flat{color:var(--text-2);font-weight:600}
-.fleet{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:16px}
+.fleet{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .veh{background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:10px 11px;min-width:0}
-.veh .t{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.veh .t{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .veh .t svg{flex:none}
-@media (max-width:640px){.fleet{grid-template-columns:repeat(2,minmax(0,1fr))}.hero .big{font-size:52px}.veh .t{white-space:normal;align-items:flex-start;line-height:1.3}.veh .t span{min-width:0;flex:1}.veh .t svg{margin-top:1px}}
-.veh .v{font:700 28px/1.1 var(--mono);margin-top:4px;letter-spacing:-.03em}
-.veh .s{font-size:11px;color:var(--muted)}
-.veh.eli.on{border-color:rgba(217,89,38,.6);background:linear-gradient(180deg,rgba(217,89,38,.16),var(--panel-2))}
-.spark{display:block;width:100%;height:26px;margin-top:4px}
-.codes{margin-top:16px}
-.codes .bar{display:flex;gap:2px;height:16px;border-radius:5px;overflow:hidden}
+.veh .v{font:700 26px/1.1 var(--mono);margin-top:4px;letter-spacing:-.03em}
+.veh .s{font-size:12px;color:var(--muted)}
+.veh.eli.on{border-color:rgba(240,123,63,.6);background:linear-gradient(180deg,rgba(240,123,63,.14),var(--panel-2))}
+.spark{display:block;width:100%;height:24px;margin-top:4px}
+.codes{margin-top:14px}
+.codes .bar{display:flex;gap:2px;height:14px;border-radius:5px;overflow:hidden}
 .codes .bar span{display:block;height:100%}
 .codes .leg{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--text-2)}
 .sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:0}
-.sub-k{font-size:12px;color:var(--text-2);margin-top:12px}
-
-/* ---------- ritmo */
-.stat{display:flex;flex-direction:column;gap:2px;padding:12px 0;border-bottom:1px solid var(--grid)}
-.stat:last-child{border-bottom:0;padding-bottom:0}
-.stat:first-of-type{padding-top:0}
-.stat .v{font:700 34px/1.05 var(--mono);letter-spacing:-.03em}
-.stat .v small{font-size:14px;color:var(--text-2);font-weight:500;letter-spacing:0;font-family:var(--sans)}
-.stat .l{font-size:12.5px;color:var(--text-2)}
-.stat .x{font-size:12px;color:var(--muted)}
+.sub-k{font-size:12.5px;color:var(--text-2);margin:0 0 6px}
+.fx{font-size:12.5px;color:var(--text-2);margin-top:12px;line-height:1.6}
+.fx b{color:var(--text);font-family:var(--mono)}
+.meter{display:inline-block;width:80px;height:6px;border-radius:3px;background:var(--grid);vertical-align:1px;margin:0 6px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--text-2)}
 
 /* ---------- mappa zone */
 .tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
@@ -122,42 +144,53 @@ button{font:inherit;color:inherit}
 .tile:active{transform:scale(.98)}
 .tile.sel{outline:2px solid var(--text);outline-offset:1px}
 .tile.empty{visibility:hidden;pointer-events:none}
-.tile .n{font-size:11px;font-weight:650;letter-spacing:.03em;text-transform:uppercase;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:16px}
+.tile .n{font-size:11.5px;font-weight:650;letter-spacing:.03em;text-transform:uppercase;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:16px}
 .tile .v{font:700 26px/1 var(--mono);margin-top:auto;letter-spacing:-.03em}
-.tile .d{font-size:11px;color:var(--text-2);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tile .mb{display:flex;gap:1px;height:4px;border-radius:2px;overflow:hidden;margin-top:6px;background:var(--grid)}
-.tile .mb span{display:block;height:100%}
-.tile .ic{position:absolute;top:7px;right:7px;display:flex;gap:3px}
-.tile .sh{display:none}
-.tile .stale{width:7px;height:7px;border-radius:50%;background:var(--muted)}
-.lvl-2{background:linear-gradient(180deg,rgba(57,135,229,.30),rgba(57,135,229,.12));border-color:rgba(57,135,229,.55)}
-.lvl-1{background:linear-gradient(180deg,rgba(57,135,229,.15),var(--panel-2));border-color:rgba(57,135,229,.30)}
-.lvl1{background:linear-gradient(180deg,rgba(230,103,103,.18),var(--panel-2));border-color:rgba(230,103,103,.35)}
-.lvl2{background:linear-gradient(180deg,rgba(230,103,103,.38),rgba(230,103,103,.14));border-color:rgba(230,103,103,.7)}
+.tile .d{font-size:12px;color:var(--text-2);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .r{font-size:11.5px;color:var(--muted);margin-top:2px;white-space:nowrap}
+.tile .ic{position:absolute;top:7px;right:7px;display:flex;gap:4px;align-items:center}
+.stale{display:inline-block;width:7px;height:7px;border-radius:50%;border:1.5px solid var(--muted)}
+.lvl-2{background:linear-gradient(180deg,rgba(107,147,186,.30),rgba(107,147,186,.10));border-color:rgba(107,147,186,.55)}
+.lvl-1{background:linear-gradient(180deg,rgba(107,147,186,.15),var(--panel-2));border-color:rgba(107,147,186,.30)}
+.lvl1{background:linear-gradient(180deg,rgba(214,88,158,.18),var(--panel-2));border-color:rgba(214,88,158,.38)}
+.lvl2{background:linear-gradient(180deg,rgba(214,88,158,.38),rgba(214,88,158,.12));border-color:rgba(214,88,158,.75)}
 .lvl2 .v{color:#fff}
-@media (max-width:640px){.tile .lg{display:none}.tile .sh{display:inline}.tiles{gap:4px}.tile{padding:6px;aspect-ratio:.86;border-radius:8px}.tile .n{font-size:11px;letter-spacing:.04em;padding-right:10px}.tile .v{font-size:19px}.tile .d{font-size:9.5px}.tile .ic{top:5px;right:4px}}
-.legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--text-2);margin-top:10px}
+/* su telefono la mappa diventa un elenco ordinato per scostamento */
+.zlist{display:flex;flex-direction:column}
+.zrow{display:grid;grid-template-columns:minmax(0,1fr) 54px 62px 56px;gap:8px;align-items:center;padding:9px 4px;border:0;border-bottom:1px solid var(--grid);background:transparent;text-align:left;cursor:pointer;width:100%}
+.zrow:last-child{border-bottom:0}
+.zrow.sel{background:var(--panel-3);border-radius:8px}
+.zrow .zn{font-weight:600;font-size:13.5px;display:flex;gap:6px;align-items:center;min-width:0}
+.zrow .zv{font:700 18px/1 var(--mono);text-align:right}
+.zrow .zr{font-size:12px;color:var(--muted);text-align:right}
+.legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--text-2);margin-top:10px}
 .ramp{display:inline-flex;gap:2px}.ramp i{display:block;width:16px;height:9px;border-radius:2px}
 
-/* ---------- feed */
-.feed{max-height:470px;overflow:auto;margin:0 -6px;padding:0 6px;scrollbar-width:thin;scrollbar-color:#2a3846 transparent}
+/* ---------- registro */
+.feed{max-height:500px;overflow:auto;margin:0 -6px;padding:0 6px;scrollbar-width:thin;scrollbar-color:#2a3846 transparent}
 .fi{display:grid;grid-template-columns:42px 3px 1fr;gap:10px;padding:9px 0;border-bottom:1px solid var(--grid);align-items:stretch}
 .fi:last-child{border-bottom:0}
 .fi .tm{font:600 12px/1.5 var(--mono);color:var(--text-2)}
 .fi .br{border-radius:2px;background:var(--line)}
-.fi .zz{font:650 10.5px/1.5 var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--text-2)}
+.fi .zz{font:650 11px/1.5 var(--sans);letter-spacing:.05em;text-transform:uppercase;color:var(--text-2)}
 .fi .zz .ns{text-transform:none;letter-spacing:0;font-weight:500;color:var(--muted)}
 .fi .fh{font-size:13.5px;font-weight:600;line-height:1.35;margin-top:1px}
 .fi .fd{font-size:12.5px;color:var(--text-2);margin-top:2px;line-height:1.4}
 .rw{display:grid;grid-template-columns:74px 1fr;gap:8px;font-size:12.5px;line-height:1.45;margin-top:3px}
-.rw .l{font:600 9.5px/1.95 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.rw .l{font-size:11px;font-weight:600;line-height:1.75;color:var(--muted)}
 .rw.es .l,.rw.es span{color:var(--text-2)}
+details.more>summary{list-style:none;cursor:pointer;font-size:12px;color:var(--muted);margin-top:4px}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::before{content:"▸ ";}
+details.more[open]>summary::before{content:"▾ ";}
 .ch{display:inline-block;border-radius:5px;padding:0 6px;margin:1px 4px 1px 0;font-size:12px;line-height:1.6;background:var(--panel-3);color:var(--text-2)}
-.ch.ok{background:rgba(12,163,12,.15);color:#7fd37f}.ch.wt{background:rgba(250,178,25,.15);color:#f5c55c}.ch.ko{background:rgba(217,89,38,.17);color:#f0956b}
+.ch.ok{background:rgba(47,168,79,.15);color:#86d49a}.ch.wt{background:rgba(245,165,36,.15);color:#f6c46a}.ch.ko{background:rgba(179,154,124,.18);color:#d6c2a8}
 .cd{display:inline-block;width:8px;height:8px;border-radius:2px;margin:0 4px 0 1px;vertical-align:0}
-.dsep{font:650 10.5px/1 var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:12px 0 4px}
-.cleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--text-2);margin:-4px 0 8px}
-.cleg i{display:inline-block;width:3px;height:10px;border-radius:1px;margin-right:5px;vertical-align:-1px}
+.dsep{font:650 11px/1 var(--sans);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);padding:12px 0 4px}
+.cleg{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 10px}
+.cleg button{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel);color:var(--text-2);border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer}
+.cleg button[aria-pressed="false"]{opacity:.45}
+.cleg i{display:inline-block;width:3px;height:10px;border-radius:1px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-left:auto}
 .seg button{background:transparent;border:0;padding:5px 10px;font-size:12px;color:var(--text-2);cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--panel-3);color:var(--text);font-weight:600}
@@ -166,51 +199,65 @@ button{font:inherit;color:inherit}
 @media (max-width:1100px){.sch-grid{grid-template-columns:1fr}}
 .sch-tab table{min-width:0}
 .sch-tab td,.sch-tab th{padding:6px 6px}
-.kv .s{font-size:11.5px;color:var(--muted)}
+.kv .s{font-size:12px;color:var(--muted)}
 
 /* ---------- grafici */
 svg{display:block;width:100%;overflow:visible}
-.veh .t svg,.tile .ic svg{width:auto;display:inline-block}
-svg text{fill:var(--muted);font:11px var(--sans)}
+.veh .t svg,.tile .ic svg,.zrow svg{width:auto;display:inline-block}
+svg text{fill:var(--muted);font:11.5px var(--sans)}
 .chart{touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .readout{min-height:22px;margin-top:8px;font-size:12.5px;color:var(--text-2);display:flex;gap:14px;flex-wrap:wrap;align-items:baseline}
 .readout b{color:var(--text);font-family:var(--mono);font-weight:650}
-.pinlab{font:600 10px/1.8 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--bg);background:var(--text-2);border-radius:4px;padding:0 6px}
+.pinlab{font:600 10.5px/1.8 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--bg);background:var(--text-2);border-radius:4px;padding:0 6px}
 .pinnable svg{cursor:pointer}
 .readout .when2{font-family:var(--mono);color:var(--text)}
 .kv{display:flex;gap:22px;flex-wrap:wrap;margin-bottom:14px}
 .kv div{min-width:0}
-.kv .wide{flex-basis:100%}
-.kv .l .info{margin-left:4px;vertical-align:1px}
 .kv .v{font:700 26px/1.1 var(--mono);letter-spacing:-.03em}
-.kv .l{font-size:12px;color:var(--text-2)}
+.kv .l{font-size:12.5px;color:var(--text-2)}
+.kv .l .info{margin-left:4px;vertical-align:1px}
 
 /* ---------- tabella */
 .tbl-wrap{overflow-x:auto;margin:0 -4px}
-table{border-collapse:collapse;width:100%;font-size:12.5px;min-width:860px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+#table table{min-width:980px}
 th,td{padding:8px 8px;border-bottom:1px solid var(--grid);text-align:right;white-space:nowrap}
-th{color:var(--muted);font-weight:600;font-size:11px;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;user-select:none}
+th{color:var(--muted);font-weight:600;font-size:11.5px;letter-spacing:.03em;cursor:pointer;user-select:none}
 th:hover{color:var(--text)}
+tr.grp th{cursor:default;font-size:11px;color:var(--text-2);text-align:center;border-bottom:1px solid var(--line);padding:4px 8px 3px;letter-spacing:.06em;text-transform:uppercase}
+tr.grp th.g{border-left:1px solid var(--line)}
 th:first-child,td:first-child{text-align:left}
+#table th:first-child,#table td:first-child{position:sticky;left:0;background:var(--panel);z-index:1}
 td{font-family:var(--mono);font-variant-numeric:tabular-nums}
 td:first-child{font-family:var(--sans);font-weight:600}
+td.gs,th.gs{border-left:1px solid var(--grid)}
 tbody tr{cursor:pointer}
 tbody tr:hover td{background:var(--panel-2)}
 tr.sel td{background:var(--panel-3)}
-.pill{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;font-weight:650}
-.pill.up{background:rgba(230,103,103,.18);color:#f19a9a}.pill.down{background:rgba(57,135,229,.18);color:#86b6ef}.pill.flat{background:var(--panel-3);color:var(--text-2)}.pill.hi{background:rgba(250,178,25,.16);color:#f5c55c}
-.warnc{color:var(--warn)}
+.pill{display:inline-block;min-width:50px;text-align:center;padding:1px 6px;border-radius:4px;font-size:11.5px;font-weight:650}
+.pill.up{background:rgba(214,88,158,.18);color:#ec9cc8}.pill.down{background:rgba(107,147,186,.2);color:#a7c3de}.pill.flat{background:var(--panel-3);color:var(--text-2)}
+.tsp{display:inline-block;width:72px;height:18px;vertical-align:middle}
+.hbar{display:inline-flex;align-items:center;gap:6px}
+.hbar i{display:inline-block;width:46px;height:6px;border-radius:3px;background:var(--grid);overflow:hidden;position:relative}
+.hbar i b{position:absolute;left:0;top:0;bottom:0;background:var(--text-2)}
+.hbar i b.hi{background:var(--dev-up)}
+@media (max-width:700px){#table .hm{display:none}#table table{min-width:560px}}
 
-footer{margin-top:22px;font-size:12px;color:var(--muted);line-height:1.6}
+footer{margin-top:26px;font-size:12.5px;color:var(--muted);line-height:1.6}
 footer a{color:var(--text-2)}
+footer details{margin-top:8px}
+footer summary{cursor:pointer;color:var(--text-2)}
+footer dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:10px 0}
+footer dt{color:var(--text-2);font-weight:600}
+footer dd{margin:0}
+footer p{margin:8px 0}
 .err{display:none;margin:14px 0;padding:10px 12px;border:1px solid var(--crit);background:rgba(208,59,59,.1);border-radius:10px}
-.collect{font-size:12px;color:var(--muted);padding:8px 0}
-.info{border:1px solid var(--line);background:var(--panel-2);color:var(--text-2);border-radius:50%;width:17px;height:17px;font:600 11px/15px var(--mono);padding:0;cursor:pointer;flex:none}
+.info{border:1px solid var(--line);background:var(--panel-2);color:var(--text-2);border-radius:50%;width:18px;height:18px;font:600 11px/16px var(--mono);padding:0;cursor:pointer;flex:none}
 .info[aria-expanded="true"]{background:var(--text-2);color:var(--bg)}
-.sinfo{font-size:12.5px;color:var(--text-2);background:var(--panel-2);border-left:3px solid var(--blue);border-radius:4px;padding:8px 10px;margin:4px 0 8px}
+.sinfo{font-size:12.5px;color:var(--text-2);background:var(--panel-2);border-left:3px solid var(--muted);border-radius:4px;padding:8px 10px;margin:4px 0 10px;width:100%}
 .sextra{font-size:12.5px;color:var(--text-2);display:flex;flex-wrap:wrap;gap:6px 16px;margin:2px 0 14px}
 .sextra b{font-family:var(--mono);color:var(--text)}
-details.calc{margin-top:6px;font-size:12px;color:var(--muted)}
+details.calc{margin-top:6px;font-size:12.5px;color:var(--muted)}
 details.calc summary{cursor:pointer;color:var(--text-2);font-size:12.5px;padding:4px 0}
 details.calc p{margin:6px 0}
 </style>
@@ -223,7 +270,7 @@ details.calc p{margin:6px 0}
     <div class="status" id="status"><span class="dot"></span><span id="statusTxt">Caricamento…</span></div>
   </div>
 </header>
-<nav class="zonebar" aria-label="Scegli la zona"><div class="zonebar-in" id="zonebar"></div></nav>
+<nav class="zonebar" id="zonebarNav" aria-label="Scegli la zona"><div class="zonebar-in" id="zonebar"></div></nav>
 
 <main class="wrap">
   <div class="err" id="err"></div>
@@ -232,110 +279,119 @@ details.calc p{margin:6px 0}
     <button class="reset" id="reset" hidden>✕ Torna alla Lombardia</button>
   </div>
 
+  <!-- 1. cosa sta succedendo -->
   <section class="insights" id="insights" aria-label="Cosa sta succedendo"></section>
+  <div class="dots" id="insDots" aria-hidden="true"></div>
 
-  <div class="grid">
-    <!-- ADESSO: flotta -->
-    <section class="panel c8">
-      <div class="ph"><span class="when now"><span class="live-dot"></span>Adesso</span><h3>Mezzi sul territorio</h3></div>
-      <div class="hero">
-        <div><div class="big num" id="mezzi">–</div><div class="lbl">mezzi in missione in questo momento</div></div>
-        <div style="padding-bottom:6px"><div class="cmp" id="mezziCmp"></div><div class="cmp" id="eventi"></div></div>
-      </div>
-      <div class="fleet" id="fleet"></div>
-      <div class="codes">
-        <div class="sub-k" style="margin:0 0 6px">Gravità assegnata ai mezzi in uscita</div>
-        <div class="bar" id="codesBar"></div>
-        <div class="leg" id="codesLeg"></div>
-      </div>
-    </section>
+  <!-- 2. quanto -->
+  <section class="sec" aria-label="Indicatori principali">
+    <div class="kpis" id="kpis"></div>
+  </section>
 
-    <!-- ULTIMA ORA: ritmo -->
-    <section class="panel c4">
-      <div class="ph"><span class="when">Ultima ora</span><h3>Ritmo delle uscite</h3></div>
-      <div class="stat"><div class="v num" id="r1">–</div><div class="l">nuovi mezzi inviati nell'ultima ora</div><div class="x" id="r1x"></div></div>
-      <div class="stat"><div class="v num" id="rEvery">–</div><div class="l">in media, un nuovo invio ogni…</div></div>
-      <div class="stat"><div class="v num" id="rDur">–</div><div class="l">tempo medio stimato di una missione</div><div class="x" id="rDurX">stima: mezzi in missione ÷ mezzi inviati all'ora (ultime 3 ore)</div></div>
-    </section>
+  <!-- 3. dove, adesso -->
+  <section class="sec">
+    <div class="sec-h">Adesso</div>
+    <div class="grid">
+      <section class="panel c7">
+        <div class="ph"><span class="when now">Adesso</span><h3>Le 12 zone</h3><button class="info" data-info="mappa" aria-expanded="false" aria-label="Come leggere la mappa">i</button>
+          <span class="help">Mezzi in missione per zona, colorati rispetto al solito per questo giorno e quest'ora. Tocca una zona per concentrare la dashboard su di essa.</span></div>
+        <div id="tiles"></div>
+        <div class="legend" id="tilesLeg"></div>
+      </section>
+      <section class="panel c5">
+        <div class="ph"><span class="when">Ultime 24 ore</span><h3>Registro eventi</h3>
+          <div class="seg" id="feedMode"><button data-v="top" aria-pressed="true">Rilevanti</button><button data-v="all" aria-pressed="false">Tutti</button></div>
+          <span class="help" id="feedHelp"></span></div>
+        <div class="cleg" id="feedLeg"></div>
+        <div class="feed" id="feed"></div>
+      </section>
+      <section class="panel c5">
+        <div class="ph"><span class="when now">Adesso</span><h3>Flotta in missione</h3><button class="info" data-info="flotta" aria-expanded="false" aria-label="Come leggere la flotta">i</button></div>
+        <div class="fleet" id="fleet"></div>
+        <div class="codes">
+          <div class="sub-k">Gravità dei mezzi in missione</div>
+          <div class="bar" id="codesBar"></div>
+          <div class="leg" id="codesLeg"></div>
+        </div>
+        <div class="fx" id="fleetX"></div>
+      </section>
+      <section class="panel c7">
+        <div class="ph"><span class="when" id="trendWhen">Ultime 24 ore</span><h3>Mezzi in missione nel tempo</h3>
+          <div class="seg" id="range"><button data-v="24" aria-pressed="true">24 ore</button><button data-v="168" aria-pressed="false">7 giorni</button></div>
+          <span class="help">La fascia grigia è il solito per quel giorno della settimana e quell'ora (dalla mediana ai picchi abituali).</span></div>
+        <div class="chart" id="trend"></div>
+        <div class="readout" id="trendRead"></div>
+      </section>
+    </div>
+  </section>
 
-    <!-- mappa zone -->
-    <section class="panel c7">
-      <div class="ph"><span class="when now"><span class="live-dot"></span>Adesso</span><h3>Le 12 zone</h3><span class="help">Mezzi in missione per zona, colorati rispetto al solito per questo giorno e quest'ora. Tocca una zona per concentrare la dashboard su di essa.</span></div>
-      <div class="tiles" id="tiles"></div>
-      <div class="legend" id="tilesLeg"></div>
-    </section>
+  <!-- 4. oggi -->
+  <section class="sec">
+    <div class="sec-h">Oggi</div>
+    <div class="grid">
+      <section class="panel c7">
+        <div class="ph"><span class="when">Dalle 00:00</span><h3>Uscite ora per ora</h3><button class="info" data-info="orari" aria-expanded="false" aria-label="Come leggere il grafico orario">i</button>
+          <span class="help">Barre: oggi. Linea: ieri. Fascia: il solito per questo giorno della settimana. L'ora in corso è parziale.</span></div>
+        <div class="kv" id="oggiKv"></div>
+        <div class="chart" id="hourly"></div>
+        <div class="readout" id="hourlyRead"></div>
+      </section>
+      <section class="panel c5">
+        <div class="ph"><span class="when now" id="motWhen">Adesso</span><h3>Perché si chiama il 118</h3>
+          <div class="seg" id="motMode"><button data-v="now" aria-pressed="true">Adesso</button><button data-v="day" aria-pressed="false">Oggi</button></div>
+          <span class="help" id="motHelp"></span></div>
+        <div class="chart" id="motivi"></div>
+        <div class="readout" id="motiviRead"></div>
+      </section>
+      <section class="panel c12">
+        <div class="ph"><span class="when">Dalle 00:00</span><h3>Schede e centrale</h3>
+          <span class="help">Ogni chiamata di soccorso apre una scheda: ecco come sono finite quelle di oggi.</span></div>
+        <div id="schKv"></div>
+        <div class="sch-grid">
+          <div><div class="chart" id="schOre"></div><div class="readout" id="schRead"></div></div>
+          <div class="tbl-wrap sch-tab" id="schTab"></div>
+        </div>
+        <details class="calc"><summary>Come si calcola</summary>
+          <p>La centrale apre una scheda per ogni chiamata di soccorso; il mezzo viene contato solo quando parte. Una scheda senza mezzo non compare fra gli interventi in corso: la si vede solo come differenza tra schede nuove e mezzi partiti. Se entro 30 minuti parte un MSB in più la scheda ha avuto il "mezzo dopo", altrimenti si stima chiusa senza invio (risolta al telefono, rifiuto, annullo, chiamata doppia).</p>
+          <p>Senza invio è una stima: sbaglia circa 1 volta su 10, perché alcune schede vengono coperte più tardi. Comprende le chiamate doppie per lo stesso incidente. Quando le letture lo permettono (nessun mezzo rientrato) ogni conteggio è verificato con gli interventi in corso e, se serve, corretto.</p>
+          <p>In tabella: "Senza mezzo" sono le schede che adesso non hanno nessun mezzo, in attesa oppure già chiuse al telefono (nei primi 30 minuti non si distinguono), con l'età possibile in minuti; a Milano l'età non è mostrata perché con tante schede a ogni lettura l'abbinamento è troppo incerto. "+N av." = schede con solo un mezzo avanzato sul posto e nessun MSB (di solito l'MSB non arriva: l'avanzato gestisce l'intervento). Le zone con molte schede a ogni lettura hanno stime meno precise (±1–2 schede).</p>
+        </details>
+      </section>
+    </div>
+  </section>
 
-    <!-- feed -->
-    <section class="panel c5">
-      <div class="ph"><span class="when">Ultime 24 ore</span><h3>Registro eventi</h3>
-        <div class="seg" id="feedMode"><button data-v="top" aria-pressed="true">Rilevanti</button><button data-v="all" aria-pressed="false">Tutti</button></div>
-        <span class="help" id="feedHelp"></span></div>
-      <div class="cleg" id="feedLeg"></div>
-      <div class="feed" id="feed"></div>
-    </section>
-
-    <!-- andamento -->
-    <section class="panel c12">
-      <div class="ph"><span class="when" id="trendWhen">Ultime 24 ore</span><h3>Mezzi in missione nel tempo</h3>
-        <div class="seg" id="range"><button data-v="24" aria-pressed="true">24 ore</button><button data-v="168" aria-pressed="false">7 giorni</button></div>
-        <span class="help">La fascia grigia è il solito per quel giorno della settimana e quell'ora (dalla mediana ai picchi abituali).</span></div>
-      <div class="chart" id="trend"></div>
-      <div class="readout" id="trendRead"></div>
-    </section>
-
-    <!-- OGGI vs IERI -->
-    <section class="panel c7">
-      <div class="ph"><span class="when">Oggi · dalle 00:00</span><h3>Nuovi mezzi inviati, ora per ora</h3><span class="help">Barre: oggi. Linea: ieri. L'ora in corso è parziale.</span></div>
-      <div class="kv" id="oggiKv"></div>
-      <div class="chart" id="hourly"></div>
-      <div class="readout" id="hourlyRead"></div>
-    </section>
-
-    <section class="panel c5">
-      <div class="ph"><span class="when now" id="motWhen"><span class="live-dot"></span>Adesso</span><h3>Perché si chiama il 118</h3>
-        <div class="seg" id="motMode"><button data-v="now" aria-pressed="true">Adesso</button><button data-v="day" aria-pressed="false">Oggi</button></div>
-        <span class="help" id="motHelp"></span></div>
-      <div class="chart" id="motivi"></div>
-      <div class="readout" id="motiviRead"></div>
-    </section>
-
-    <!-- schede e centrale -->
-    <section class="panel c12">
-      <div class="ph"><span class="when">Oggi · dalle 00:00</span><h3>Schede e centrale</h3>
-        <span class="help">Ogni chiamata di soccorso apre una scheda: ecco come sono finite quelle di oggi.</span></div>
-      <div id="schKv"></div>
-      <div class="sch-grid">
-        <div><div class="chart" id="schOre"></div><div class="readout" id="schRead"></div></div>
-        <div class="tbl-wrap sch-tab" id="schTab"></div>
-      </div>
-      <details class="calc"><summary>Come si calcola</summary>
-        <p>La centrale apre una scheda per ogni chiamata di soccorso; il mezzo viene contato solo quando parte. Una scheda senza mezzo non compare fra gli interventi in corso: la si vede solo come differenza tra schede nuove e mezzi partiti. Se entro 30 minuti parte un MSB in più la scheda ha avuto il "mezzo dopo", altrimenti si stima chiusa senza invio (risolta al telefono, rifiuto, annullo, chiamata doppia).</p>
-        <p>Senza invio è una stima: sbaglia circa 1 volta su 10, perché alcune schede vengono coperte più tardi. Comprende le chiamate doppie per lo stesso incidente. Quando le letture lo permettono (nessun mezzo rientrato) ogni conteggio è verificato con gli interventi in corso e, se serve, corretto.</p>
-        <p>In tabella: "Senza mezzo" sono le schede che adesso non hanno nessun mezzo, in attesa oppure già chiuse al telefono (nei primi 30 minuti non si distinguono), con l'età possibile in minuti; a Milano l'età non è mostrata perché con tante schede a ogni lettura l'abbinamento è troppo incerto. "+N av." = schede con solo un mezzo avanzato sul posto e nessun MSB (di solito l'MSB non arriva: l'avanzato gestisce l'intervento). Le zone con molte schede a ogni lettura hanno stime meno precise (±1–2 schede).</p>
-      </details>
-    </section>
-
-    <!-- heatmap -->
-    <section class="panel c12">
-      <div class="ph"><span class="when">Ultimi 8 giorni</span><h3>Il respiro della settimana</h3><span class="help">Nuovi mezzi inviati per ogni ora. Più chiaro = più uscite. Si riconoscono notti, ore di punta e weekend.</span></div>
-      <div class="chart" id="heat"></div>
-      <div class="readout" id="heatRead"></div>
-    </section>
-
-    <!-- tabella -->
-    <section class="panel c12">
-      <div class="ph"><span class="when now"><span class="live-dot"></span>Adesso</span><h3>Tutte le zone</h3><span class="help">Tocca un'intestazione per ordinare, una riga per concentrarti sulla zona.</span></div>
-      <div class="tbl-wrap" id="table"></div>
-    </section>
-  </div>
+  <!-- 5. dettaglio -->
+  <section class="sec">
+    <div class="sec-h">Dettaglio</div>
+    <div class="grid">
+      <section class="panel c12">
+        <div class="ph"><span class="when now">Adesso</span><h3>Tutte le zone</h3><button class="info" data-info="tabella" aria-expanded="false" aria-label="Come leggere la tabella">i</button>
+          <span class="help">Tocca un'intestazione per ordinare, una riga per concentrarti sulla zona.</span></div>
+        <div class="tbl-wrap" id="table"></div>
+      </section>
+      <section class="panel c12">
+        <div class="ph"><span class="when">Ultimi 8 giorni</span><h3>Il respiro della settimana</h3>
+          <span class="help">Uscite per ogni ora. Più chiaro = più uscite. Sabati, domeniche e festivi in grassetto; in fondo la media dei giorni precedenti.</span></div>
+        <div class="chart" id="heat"></div>
+        <div class="readout" id="heatRead"></div>
+      </section>
+    </div>
+  </section>
 
   <footer>
-    Dati pubblici di <a href="https://www.areu.lombardia.it" target="_blank" rel="noopener">AREU Lombardia</a>. Progetto personale non ufficiale, non affiliato ad AREU: le elaborazioni e le stime sono dell'autore.
-    I dati sono letti ogni 5–10 minuti. "Il solito" è la mediana delle ultime 8 settimane per giorno della settimana e ora.
-    "In servizio" = MSB delle postazioni attive a quell'ora secondo le schede descrittive AREU del bando 2026 (Lodi e Mantova*: numero di postazioni AREU 2024, senza orari); i mezzi sono contati nella zona dove intervengono, quindi "Occupati" può superare il 100%. La durata delle missioni è una stima statistica (legge di Little), non un dato AREU.
-    MSB = mezzo di soccorso di base (soccorritori) · MSA1 = mezzo avanzato con infermiere · MSA2 = mezzo avanzato con infermiere e medico (definizioni AREU).
-    Scheda = chiamata di soccorso registrata dalla centrale (contata all'apertura); i mezzi sono contati alla partenza. Le schede sono contate quando la centrale le apre, i mezzi quando partono; gli "interventi in corso" sono solo le schede con un mezzo in missione. Una scheda senza mezzo esce dal conto quando parte un MSB in più (orario a intervallo se nel frattempo il buco può essersi spostato su una scheda più recente) oppure dopo 30 minuti, stimata chiusa senza invio. Nel registro i rientri compaiono solo quando i contatori della zona sono allineati. Un MSB e un MSA1/MSA2 con lo stesso codice partiti insieme sono considerati sulla stessa missione.
-    Il codice colore di ogni mezzo e il motivo a cui è legato compaiono solo quando la ricostruzione è univoca o molto probabile. Le segnalazioni "più ambulanze sulla stessa scena", "attesa prolungata" e "regione" sono stime statistiche.
+    Dati pubblici di <a href="https://www.areu.lombardia.it" target="_blank" rel="noopener">AREU Lombardia</a>, letti ogni 5 minuti. Progetto personale non ufficiale, non affiliato ad AREU: elaborazioni e stime sono dell'autore. Le stime sono segnate con ≈ e sottolineatura puntinata.
+    <details><summary>Glossario e metodo</summary>
+      <dl>
+        <dt>Mezzi in missione</dt><dd>mezzi impegnati in questo momento (contatore AREU).</dd>
+        <dt>Uscite</dt><dd>mezzi partiti: differenza tra due letture del contatore giornaliero.</dd>
+        <dt>Schede</dt><dd>chiamate di soccorso registrate dalla centrale, contate all'apertura.</dd>
+        <dt>Interventi in corso</dt><dd>schede con almeno un mezzo in missione.</dd>
+        <dt>Il solito</dt><dd>mediana delle ultime 8 settimane per giorno della settimana e ora; "picchi abituali" = 90° percentile.</dd>
+        <dt>MSB · MSA1 · MSA2</dt><dd>mezzo di base (soccorritori) · avanzato con infermiere · avanzato con infermiere e medico (definizioni AREU).</dd>
+      </dl>
+      <p>Durata media (stima): curve cumulate, cioè il tempo trascorso da quando le uscite avevano raggiunto il numero di mezzi oggi già rientrati; i mezzi si liberano in media nell'ordine in cui sono partiti. Include viaggio, soccorso, trasporto e consegna in ospedale. Proiezione (stima): uscite di oggi + quante ne restano di solito a quest'ora (mediana delle ultime 4 settimane; feriali e festivi insieme, perché il totale della giornata cambia poco).</p>
+      <p>I mezzi sono contati nella zona in cui intervengono, non in quella della postazione: per questo una zona può avere più mezzi in missione delle sue postazioni. "Ultima uscita" è l'ora della lettura in cui è partito l'ultimo mezzo. Le segnalazioni "più ambulanze sulla stessa scena", "attesa prolungata" e "regione" sono stime statistiche; il codice colore di ogni mezzo e il motivo compaiono nel registro solo quando la ricostruzione è univoca o molto probabile.</p>
+    </details>
   </footer>
 </main>
 
@@ -350,41 +406,48 @@ const ORDER = ["MILANO","BERGAMO","BRESCIA","MONZA","VARESE","COMO","PAVIA","MAN
 const SIGLA = {BERGAMO:"BG",BRESCIA:"BS",COMO:"CO",CREMONA:"CR",LECCO:"LC",LODI:"LO",MANTOVA:"MN",MILANO:"MI",MONZA:"MB",PAVIA:"PV",SONDRIO:"SO",VARESE:"VA"};
 const GIORNI = ["lunedì","martedì","mercoledì","giovedì","venerdì","sabato","domenica"];
 const GIORNI_DEL = ["del lunedì","del martedì","del mercoledì","del giovedì","del venerdì","del sabato","della domenica"];
+const FESTE = new Set(["01-01","01-06","04-25","05-01","06-02","08-15","11-01","12-08","12-25","12-26"]);
 const MOTIVI = [["medico_acuto","Malore / problema medico"],["caduta","Caduta"],["incidente_stradale","Incidente stradale"],
   ["intossicazione","Intossicazione"],["evento_violento","Evento violento"],["infortunio","Infortunio"],
   ["soccorso_persona","Soccorso a persona"],["incidente_montano","Incidente in montagna"],["incidente_acqua","Incidente in acqua"],
   ["animali","Animali"],["evento_massa","Evento di massa"],["calamita_naturale","Calamità naturale"],
   ["incidente_speleo","Speleo / forra"],["non_noto","Non noto"],["altri_motivi","Altro"]];
-const MOT_LABEL = Object.fromEntries(MOTIVI);
 const CODES = [["rosso","Rosso","--rosso"],["giallo","Giallo","--giallo"],["verde","Verde","--verde"],["bianco","Bianco","--bianco"]];
-const VEH = [["msb","MSB","Ambulanze di base","--blue"],["msi","MSA1","Con infermiere","--violet"],
-             ["msa","MSA2","Con medico","--aqua"],["elisoccorso","ELI","Elisoccorsi","--orange"]];
+const VEH = [["msb","MSB","Ambulanze di base","--v-msb"],["msi","MSA1","Con infermiere","--v-msa1"],
+             ["msa","MSA2","Con medico","--v-msa2"],["elisoccorso","ELI","Elisoccorsi","--v-eli"]];
 const ICON = {
   msb:'<svg width="18" height="14" viewBox="0 0 24 18"><path fill="currentColor" d="M1 3h14v11H1zM15 6h4.5l3.5 4v4h-8z"/><circle cx="6" cy="15" r="2.3" fill="#151d26" stroke="currentColor" stroke-width="1.6"/><circle cx="18" cy="15" r="2.3" fill="#151d26" stroke="currentColor" stroke-width="1.6"/><path d="M8 5.5v6M5 8.5h6" stroke="#151d26" stroke-width="2"/></svg>',
   msa:'<svg width="18" height="14" viewBox="0 0 24 18"><path fill="currentColor" d="M2 10l3-6h11l4 6h2v4H2z"/><circle cx="7" cy="14.5" r="2.3" fill="#151d26" stroke="currentColor" stroke-width="1.6"/><circle cx="17" cy="14.5" r="2.3" fill="#151d26" stroke="currentColor" stroke-width="1.6"/><rect x="9" y="1" width="5" height="2" rx="1" fill="currentColor"/></svg>',
   msi:'<svg width="16" height="16" viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" rx="5" fill="currentColor"/><path d="M10 5v10M5 10h10" stroke="#151d26" stroke-width="3"/></svg>',
   elisoccorso:'<svg width="20" height="14" viewBox="0 0 26 18"><path d="M3 2h20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 2v3" stroke="currentColor" stroke-width="2"/><path fill="currentColor" d="M7 5h9c3 0 5 2 5 5s-2 4-5 4H9c-2 0-4-2-4-4V7z"/><path d="M5 9H1M1 7v4" stroke="currentColor" stroke-width="2"/><path d="M9 16h10" stroke="currentColor" stroke-width="1.6"/></svg>',
 };
-const CAT = { // registro "Rilevanti": etichetta e colore
-  eli:["Elisoccorso","--orange"], rossi:["Codici rossi","--rosso"], particolare:["Evento particolare","--aqua"],
-  complesso:["Più ambulanze","--violet"], attesa:["Attesa prolungata","--warn"], picco:["Picco","--rosso"],
-  rientro:["Rientro","--blue"], regione:["Regione","--violet"], traguardo:["Traguardo","--blue"],
+const CAT = { // registro "Rilevanti": etichetta e colore (gravità solo per i codici rossi, scostamento per picchi e rientri)
+  eli:["Elisoccorso","--v-eli"], rossi:["Codici rossi","--rosso"], particolare:["Evento particolare","--v-msa2"],
+  complesso:["Più ambulanze","--v-msa1"], attesa:["Attesa prolungata","--alert"], picco:["Picco","--dev-up"],
+  rientro:["Rientro","--dev-down"], regione:["Regione","--v-msa1"], traguardo:["Traguardo","--muted"],
+};
+const INFO = {
+  kpi: "Mezzi in missione e uscite sono contatori AREU. Durata e proiezione sono stime (≈): la durata usa le curve cumulate delle ultime 8 ore, la proiezione somma alle uscite di oggi quante ne restano di solito a quest'ora (mediana delle ultime 4 settimane). Per singola zona sbaglia in media di circa il 10% al mattino, 8% a mezzogiorno, 5% il pomeriggio e 3% la sera; per la Lombardia meno.",
+  mappa: "Colore = scostamento dal solito per questo giorno della settimana e quest'ora (magenta sopra, blu-grigio sotto). Non indica la gravità: i codici rossi sono scritti sotto il numero. Il cerchietto vuoto segnala una zona senza uscite da oltre 30 minuti.",
+  flotta: "Mezzi in missione per tipo e per codice colore attuale (un mezzo può cambiare codice dopo la valutazione sul posto). Il confronto con il massimo degli ultimi 7 giorni sostituisce il rapporto con le postazioni: i mezzi sono contati nella zona dell'intervento, quindi le postazioni non sono una capacità.",
+  orari: "Uscite in ciascuna ora di oggi, confrontate con ieri e con il solito (mediana–90° percentile delle ultime 8 settimane per lo stesso giorno e la stessa ora).",
+  tabella: "Δ solito = scostamento dalla mediana delle ultime 8 settimane. Rispetto al max = mezzi in missione rispetto al massimo della zona negli ultimi 7 giorni. Durata e proiezione sono stime. Su telefono alcune colonne sono nascoste.",
 };
 
 // ======================================================== stato e utilità
-const S = { focus: "LOMBARDIA", hours: 24, feedMode: "top", motMode: "now", sort: ["mezzi", -1],
+const S = { focus: "LOMBARDIA", hours: 24, feedMode: "top", feedOff: new Set(), motMode: "now", sort: ["mezzi", -1],
             L: null, ser: null, arr: null, feed: null, base: null, loadedAt: 0, pin: null };
 const $ = id => document.getElementById(id);
-const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const NICE = s => s === "LOMBARDIA" ? "Lombardia" : s ? s.charAt(0) + s.slice(1).toLowerCase() : "";
 const fmt = (n, d = 0) => n == null || Number.isNaN(n) ? "–" : Number(n).toLocaleString("it-IT", {maximumFractionDigits: d, minimumFractionDigits: d});
 const pct = (a, b) => a == null || !b ? null : (a - b) / b * 100;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const pad = n => String(n).padStart(2, "0");
 const isoParts = iso => ({ y:+iso.slice(0,4), m:+iso.slice(5,7), d:+iso.slice(8,10), h:+iso.slice(11,13), mi:+iso.slice(14,16) });
 const wd = iso => { const p = isoParts(iso); return (new Date(Date.UTC(p.y, p.m-1, p.d)).getUTCDay() + 6) % 7; };
+const festivo = day => wd(day + "T12:00") >= 5 || FESTE.has(day.slice(5, 10));
 const hhmm = iso => iso.slice(11,16);
 const dayShort = iso => { const p = isoParts(iso); return `${GIORNI[wd(iso)].slice(0,3)} ${p.d}`; };
-const romeNow = () => new Date();
 function devClass(p){ if(p == null) return "flat"; return p >= 5 ? "up" : p <= -5 ? "down" : "flat"; }
 function devTxt(p){
   if(p == null) return "";
@@ -392,18 +455,34 @@ function devTxt(p){
   if(Math.abs(r) < 5) return `<span class="delta-flat">in linea col solito</span>`;
   return r > 0 ? `<span class="delta-up">▲ ${r}% sopra il solito</span>` : `<span class="delta-down">▼ ${Math.abs(r)}% sotto il solito</span>`;
 }
+const signed = p => `${Math.round(p) >= 0 ? "+" : ""}${Math.round(p)}%`;
+const est = (txt, title) => `<span class="est" title="${esc(title)}">≈${txt}</span>`;
+const everyTxt = r1 => { const s = 3600 / r1; return s < 90 ? [Math.round(s), "secondi"] : [fmt(s/60, 1), "minuti"]; };
 const focusKey = () => S.focus === "LOMBARDIA" ? "REGIONE" : S.focus;
 const F = () => S.focus === "LOMBARDIA" ? S.L.regione : S.L.zone.find(z => z.aat === S.focus);
+// "Ultima uscita" e "fermo" sono affidabili solo con lo scraper che li ricava dai mezzi partiti (campo ultima_richiesta presente)
+const staleOk = () => !!S.L && S.L.zone.some(z => Object.prototype.hasOwnProperty.call(z, "ultima_richiesta"));
 function baseAt(table, key, iso){
   const v = S.base?.[table]?.[key]?.[`${wd(iso)}-${isoParts(iso).h}`];
   return v && v[2] >= 2 ? { med: v[0], p90: v[1], n: v[2] } : null;
 }
 function minutesAgo(iso){ return Math.round((Date.now() - Date.parse(iso)) / 60000); }
+function maxSerie(){ // massimo dei mezzi in missione negli ultimi 7 giorni
+  const v = (S.focus === "LOMBARDIA" ? S.ser?.regione?.missioni : S.ser?.zone?.[S.focus]) || [];
+  const ok = v.filter(x => x != null); return ok.length ? Math.max(...ok) : null;
+}
+function zoneMax(a){ const v = (S.ser?.zone?.[a] || []).filter(x => x != null); return v.length ? Math.max(...v) : null; }
+function proiezione(f){
+  if(f.proiezione_missioni != null) return {v: f.proiezione_missioni, how: "uscite di oggi + resto tipico a quest'ora (mediana delle ultime 4 settimane)"};
+  if(f === S.L.regione || f.aat === "LOMBARDIA"){
+    const zs = S.L.zone.map(z => z.proiezione_missioni);
+    if(zs.length && zs.every(v => v != null)) return {v: zs.reduce((a, b) => a + b, 0), how: "somma delle proiezioni delle zone"};
+  }
+  if(f.oggi && f.ieri && f.ieri_stessa_ora) return {v: f.oggi.missioni + f.ieri.missioni - f.ieri_stessa_ora.missioni, how: "uscite di oggi + quelle di ieri dopo quest'ora (stima grezza)"};
+  return null;
+}
 
 // ======================================================== punto fissato (tocco o clic su un grafico)
-// Un solo punto per tutta la pagina: {day: "AAAA-MM-GG", h: ora, ms: istante esatto (solo dal grafico nel tempo)}.
-// Ogni grafico lo mostra se quel momento rientra nel suo intervallo. Nuovo tocco sullo stesso punto, tocco fuori
-// dai grafici o Esc: si toglie.
 const PIN_LAB = `<span class="pinlab">fissato</span>`;
 function samePin(a, b){ return !!(a && b && (b.ms != null ? a.ms === b.ms : a.day === b.day && a.h === b.h && a.ms == null)); }
 function setPin(p){
@@ -414,6 +493,17 @@ const todayKey = () => (S.arr?.giorni || []).slice(-1)[0];
 const pinHour = day => S.pin && S.pin.day === day ? S.pin.h : null;
 document.addEventListener("click", e => { if(S.pin && !e.composedPath().some(n => n.classList && n.classList.contains("pinnable"))) setPin(null); });
 document.addEventListener("keydown", e => { if(e.key === "Escape" && S.pin) setPin(null); });
+
+// ======================================================== spiegazioni "i" (una per pannello)
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-info]"); if(!b) return;
+  const ph = b.closest(".ph") || b.closest(".kpi") || b.parentElement;
+  let box = ph.querySelector(":scope > .sinfo");
+  const aperto = b.getAttribute("aria-expanded") === "true";
+  if(box) box.remove();
+  b.setAttribute("aria-expanded", String(!aperto));
+  if(!aperto){ box = document.createElement("div"); box.className = "sinfo"; box.textContent = INFO[b.dataset.info] || ""; ph.appendChild(box); }
+});
 
 // ======================================================== caricamento
 async function getJSON(n){
@@ -436,7 +526,7 @@ async function load(){
 // ======================================================== render principale
 function renderAll(){
   if(!S.L) return;
-  renderStatus(); renderZonebar(); renderTitle(); renderInsights(); renderFleet(); renderRitmo();
+  renderStatus(); renderZonebar(); renderTitle(); renderInsights(); renderKpis(); renderFleet();
   renderTiles(); renderFeed(); renderTrend(); renderHourly(); renderMotivi(); renderSchede(); renderHeat(); renderTable();
 }
 function setFocus(a){
@@ -444,6 +534,7 @@ function setFocus(a){
   renderAll();
   try{ history.replaceState(null, "", S.focus === "LOMBARDIA" ? location.pathname : `#${S.focus.toLowerCase()}`); }catch(e){}
 }
+function goZone(a){ S.focus = a; renderAll(); window.scrollTo({top: 0, behavior: "smooth"}); }
 
 function renderStatus(){
   const age = minutesAgo(S.L.snapshot);
@@ -457,7 +548,7 @@ function renderZonebar(){
   const el = $("zonebar");
   const list = ["LOMBARDIA", ...ORDER.filter(a => S.L.zone.some(z => z.aat === a)), ...S.L.zone.map(z=>z.aat).filter(a => !ORDER.includes(a))];
   el.innerHTML = list.map(a => `<button class="chip ${a==="LOMBARDIA"?"lomb":""}" data-a="${a}" aria-pressed="${S.focus===a}">${NICE(a)}</button>`).join("");
-  el.querySelectorAll(".chip").forEach(b => b.onclick = () => { S.focus = b.dataset.a; renderAll(); window.scrollTo({top: 0, behavior: "smooth"}); });
+  el.querySelectorAll(".chip").forEach(b => b.onclick = () => goZone(b.dataset.a));
   const on = el.querySelector('[aria-pressed="true"]'); if(on) on.scrollIntoView({block: "nearest", inline: "center"});
 }
 
@@ -465,32 +556,32 @@ function renderTitle(){
   const f = F(), lomb = S.focus === "LOMBARDIA";
   $("ftitle").textContent = lomb ? "Lombardia" : NICE(S.focus);
   const p = isoParts(S.L.snapshot);
-  let sub = `${GIORNI[wd(S.L.snapshot)]} ${p.d}/${String(p.m).padStart(2,"0")} · ore ${hhmm(S.L.snapshot)}`;
+  let sub = `${GIORNI[wd(S.L.snapshot)]} ${p.d}/${pad(p.m)} · ore ${hhmm(S.L.snapshot)}`;
   if(!lomb){
     sub += ` · centrale ${NICE(f.soreu)}`;
-    if(f.fermo_da_min >= 30) sub += ` · nessuna nuova uscita dalle ${f.agg_adesso}`;
+    if(staleOk() && f.fermo_da_min >= 30 && f.agg_adesso) sub += ` · nessuna uscita dalle ${f.agg_adesso}`;
   }
   $("fsub").innerHTML = sub;
   $("reset").hidden = lomb;
 }
 $("reset").onclick = () => { S.focus = "LOMBARDIA"; renderAll(); };
 
-// ======================================================== insight
+// ======================================================== insight: etichetta, numero, frase
 function renderInsights(){
   const L = S.L, f = F(), lomb = S.focus === "LOMBARDIA", snap = L.snapshot;
   const day = GIORNI_DEL[wd(snap)], ora = isoParts(snap).h;
-  const out = []; // {score, cls, k, h, d}
-  const name = lomb ? "In Lombardia" : `A ${NICE(S.focus)}`;
+  const out = []; // {score, cls, k, n, h, d}
+  const dove = lomb ? "in Lombardia" : `a ${NICE(S.focus)}`;
   const m = f.adesso?.missioni, sol = f.solito_adesso;
 
   // 1. pressione rispetto al solito
   if(m != null && sol){
-    const p = pct(m, sol.med), r = Math.round(p);
-    if(Math.abs(r) >= 8) out.push({score: Math.min(100, Math.abs(r)) + 20, cls: r > 0 ? "hot" : "cool", k: "Pressione",
-      h: `${name} ${m} mezzi fuori: ${r > 0 ? "+" : ""}${r}% rispetto al solito`,
+    const r = Math.round(pct(m, sol.med));
+    if(Math.abs(r) >= 8) out.push({score: Math.min(100, Math.abs(r)) + 20, cls: r > 0 ? "up" : "down", k: "Pressione",
+      n: signed(r), h: `mezzi in missione rispetto al solito (${m} ${dove})`,
       d: `Di solito ${day} alle ${ora} sono circa ${fmt(sol.med)}${m > sol.p90 ? ", e siamo oltre anche i picchi abituali" : ""}.`});
-    else out.push({score: 12, cls: "neutral", k: "Pressione", h: `${name} la situazione è nella norma`,
-      d: `${m} mezzi in missione, come di solito ${day} alle ${ora} (circa ${fmt(sol.med)}).`});
+    else out.push({score: 12, cls: "neutral", k: "Pressione", n: fmt(m), h: `mezzi in missione, nella norma`,
+      d: `Di solito ${day} alle ${ora} sono circa ${fmt(sol.med)}.`});
   }
   // 2. zona più sotto pressione (solo Lombardia)
   if(lomb){
@@ -499,43 +590,43 @@ function renderInsights(){
       .filter(x => x.p >= 25 && x.diff >= 3).sort((a,b) => b.p - a.p);
     if(cand.length){
       const c = cand[0];
-      out.push({score: 60 + Math.min(40, c.p/3), cls: "hot", k: "Punto caldo",
-        h: `${NICE(c.z.aat)}: ${c.z.adesso.missioni} mezzi fuori, di solito ${fmt(c.z.solito_adesso.med)}`,
+      out.push({score: 60 + Math.min(40, c.p/3), cls: "up", k: "Punto caldo", n: fmt(c.z.adesso.missioni),
+        h: `mezzi in missione a ${NICE(c.z.aat)}, di solito ${fmt(c.z.solito_adesso.med)}`,
         d: cand.length > 1 ? `Sopra il solito anche: ${cand.slice(1,4).map(x => NICE(x.z.aat)).join(", ")}.` : `È la zona più in affanno rispetto alle sue abitudini.`});
     }
   }
   // 3. ritmo
   const r1 = f.ritmo?.arrivi_1h, sa = f.solito_arrivi_ora;
   if(r1){
-    const every = 3600 / r1;
+    const [n, u] = everyTxt(r1);
     const p = sa ? pct(r1, sa.med) : null;
-    out.push({score: p != null && Math.abs(p) >= 20 ? 45 + Math.min(40, Math.abs(p)/2) : 25, cls: p != null && p >= 20 ? "hot" : "neutral", k: "Ritmo",
-      h: `Un nuovo mezzo inviato ogni ${every < 90 ? Math.round(every) + " secondi" : fmt(every/60, 1) + " minuti"}`,
-      d: `${r1} invii nell'ultima ora${p != null ? `, ${Math.round(p) >= 0 ? "+" : ""}${Math.round(p)}% rispetto al solito a quest'ora` : ""}.`});
+    out.push({score: p != null && Math.abs(p) >= 20 ? 45 + Math.min(40, Math.abs(p)/2) : 25, cls: p != null && p >= 20 ? "up" : "neutral", k: "Ritmo",
+      n: `${n} ${u === "secondi" ? "s" : "min"}`, h: `tra un'uscita e l'altra`,
+      d: `${r1} uscite nell'ultima ora${p != null ? `, ${signed(p)} rispetto al solito a quest'ora` : ""}.`});
   }
-  // 4. durata (più lunga = mezzi trattenuti, es. attese in pronto soccorso)
+  // 4. durata (stima)
   if(lomb){
     const zs = L.zone.filter(z => z.ritmo?.durata_min && z.ritmo.arrivi_3h >= 6).sort((a,b) => b.ritmo.durata_min - a.ritmo.durata_min);
     const reg = f.ritmo?.durata_min;
     if(zs.length >= 3 && reg){
       const top = zs[0], low = zs[zs.length-1];
       const spread = top.ritmo.durata_min / low.ritmo.durata_min;
-      out.push({score: spread > 1.6 ? 50 : 22, cls: spread > 1.6 ? "warn" : "neutral", k: "Tempi di impegno",
-        h: `Una missione impegna un mezzo per circa ${reg} minuti`,
-        d: `Più lunghe a ${NICE(top.aat)} (~${top.ritmo.durata_min} min), più brevi a ${NICE(low.aat)} (~${low.ritmo.durata_min} min). Tempi lunghi possono indicare attese in pronto soccorso.`});
+      out.push({score: spread > 1.6 ? 50 : 22, cls: spread > 1.6 ? "alert" : "neutral", k: "Tempi di impegno (stima)",
+        n: `≈${reg}′`, h: `impegno medio di un mezzo per missione`,
+        d: `Più lunghe a ${NICE(top.aat)} (≈${top.ritmo.durata_min}′), più brevi a ${NICE(low.aat)} (≈${low.ritmo.durata_min}′). Tempi lunghi possono indicare attese in pronto soccorso.`});
     }
   } else if(f.ritmo?.durata_min && S.L.regione.ritmo?.durata_min){
     const d = f.ritmo.durata_min, rd = S.L.regione.ritmo.durata_min, p = pct(d, rd);
-    out.push({score: Math.abs(p) > 25 ? 48 : 22, cls: p > 25 ? "warn" : "neutral", k: "Tempi di impegno",
-      h: `Ogni missione impegna un mezzo per ~${d} minuti`,
-      d: `Media regionale ~${rd} min${Math.abs(p) > 10 ? ` (${p > 0 ? "+" : ""}${Math.round(p)}%)` : ""}. Stima su mezzi fuori e ritmo delle ultime 3 ore.`});
+    out.push({score: Math.abs(p) > 25 ? 48 : 22, cls: p > 25 ? "alert" : "neutral", k: "Tempi di impegno (stima)",
+      n: `≈${d}′`, h: `impegno medio di un mezzo per missione`,
+      d: `Media regionale ≈${rd}′${Math.abs(p) > 10 ? ` (${signed(p)})` : ""}.`});
   }
   // 5. oggi vs ieri alla stessa ora
   if(f.oggi && f.ieri_stessa_ora){
     const a = f.oggi.missioni, b = f.ieri_stessa_ora.missioni, p = pct(a, b);
-    if(p != null) out.push({score: Math.abs(p) >= 10 ? 40 + Math.min(30, Math.abs(p)) : 18, cls: p >= 10 ? "hot" : p <= -10 ? "cool" : "neutral", k: "Oggi vs ieri",
-      h: `${fmt(a)} mezzi inviati da mezzanotte, ${Math.round(p) >= 0 ? "+" : ""}${Math.round(p)}% su ieri`,
-      d: `Ieri a quest'ora erano ${fmt(b)}${f.ieri ? `, a fine giornata ${fmt(f.ieri.missioni)}` : ""}.`});
+    if(p != null) out.push({score: Math.abs(p) >= 10 ? 40 + Math.min(30, Math.abs(p)) : 18, cls: p >= 10 ? "up" : p <= -10 ? "down" : "neutral", k: "Oggi vs ieri",
+      n: signed(p), h: `uscite da mezzanotte rispetto a ieri alla stessa ora`,
+      d: `${fmt(a)} oggi, ${fmt(b)} ieri a quest'ora${f.ieri ? ` (${fmt(f.ieri.missioni)} a fine giornata)` : ""}.`});
   }
   // 6. motivo anomalo
   if(f.oggi && f.ieri_stessa_ora){
@@ -543,40 +634,45 @@ function renderInsights(){
       .filter(x => x.a >= 5 && x.a - x.b >= 4 && x.a >= x.b * 1.35).sort((x,y) => (y.a/Math.max(1,y.b)) - (x.a/Math.max(1,x.b)));
     if(c.length){
       const x = c[0];
-      out.push({score: 55, cls: "hot", k: "Da tenere d'occhio",
-        h: `${x.l}: ${x.a} oggi, ieri a quest'ora ${x.b}`,
-        d: x.b ? `+${Math.round(pct(x.a, x.b))}% rispetto a ieri alla stessa ora.` : `Ieri a quest'ora nessuno.`});
+      out.push({score: 55, cls: "up", k: "Da tenere d'occhio", n: fmt(x.a), h: `${x.l.toLowerCase()} oggi, ieri a quest'ora ${x.b}`,
+        d: x.b ? `${signed(pct(x.a, x.b))} rispetto a ieri alla stessa ora.` : `Ieri a quest'ora nessuno.`});
     }
   }
   // 7. elisoccorso
   const eliZ = (lomb ? L.zone : [f]).filter(z => (z.adesso?.elisoccorso || 0) > 0);
   if(eliZ.length){
     const n = eliZ.reduce((s, z) => s + z.adesso.elisoccorso, 0);
-    out.push({score: 52, cls: "warn", k: "Elisoccorso",
-      h: `${n} ${n === 1 ? "elisoccorso in missione" : "elisoccorsi in missione"}`,
+    out.push({score: 52, cls: "eli", k: "Elisoccorso", n: fmt(n), h: n === 1 ? "elisoccorso in missione" : "elisoccorsi in missione",
       d: lomb ? `Zone: ${eliZ.map(z => NICE(z.aat)).join(", ")}.` : `In volo adesso per la zona di ${NICE(f.aat)}.`});
   }
   // 8. gravità adesso vs giornata
   if(f.adesso?.missioni && f.oggi?.missioni){
-    const now = f.adesso.rosso / f.adesso.missioni * 100, day = f.oggi.rosso / f.oggi.missioni * 100;
-    if(f.adesso.missioni >= 8 && Math.abs(now - day) >= 6)
-      out.push({score: 35 + Math.abs(now-day), cls: now > day ? "hot" : "cool", k: "Gravità",
-        h: `Codici rossi: ${Math.round(now)}% dei mezzi fuori adesso`, d: `Contro il ${Math.round(day)}% della giornata: i casi in corso sono ${now > day ? "più gravi" : "meno gravi"} della media di oggi.`});
+    const now = f.adesso.rosso / f.adesso.missioni * 100, dd = f.oggi.rosso / f.oggi.missioni * 100;
+    if(f.adesso.missioni >= 8 && Math.abs(now - dd) >= 6)
+      out.push({score: 35 + Math.abs(now-dd), cls: now > dd ? "grav" : "neutral", k: "Gravità",
+        n: `${Math.round(now)}%`, h: `codici rossi tra i mezzi in missione`, d: `Contro il ${Math.round(dd)}% della giornata: i casi in corso sono ${now > dd ? "più gravi" : "meno gravi"} della media di oggi.`});
   }
   // 9. picco di oggi
   const pk = peakToday();
-  if(pk && pk.v > 0) out.push({score: pk.isNow ? 58 : 15, cls: pk.isNow ? "hot" : "neutral", k: "Picco di oggi",
-    h: pk.isNow ? `Siamo al massimo della giornata: ${pk.v} mezzi fuori` : `Massimo di oggi: ${pk.v} mezzi fuori alle ${pk.t}`,
+  if(pk && pk.v > 0) out.push({score: pk.isNow ? 58 : 15, cls: pk.isNow ? "up" : "neutral", k: "Picco di oggi", n: fmt(pk.v),
+    h: pk.isNow ? `mezzi in missione: il massimo da mezzanotte` : `mezzi in missione alle ${pk.t}, il massimo di oggi`,
     d: pk.isNow ? `Mai così tanti mezzi contemporaneamente da mezzanotte.` : `Adesso sono ${m ?? "–"}.`});
-  // (l'orario di aggiornamento AREU e' quello dell'ultima uscita, non un segnale di dati fermi: nessun avviso)
 
   if(!out.length){
     $("insights").innerHTML = `<div class="ins neutral" style="grid-column:1/-1"><div class="k">In raccolta</div><div class="h">Gli insight arrivano con lo storico</div><div class="d">Il ritmo delle uscite serve almeno un'ora di letture, il confronto con ieri un giorno, quello con "il solito" circa una settimana.</div></div>`;
+    $("insDots").innerHTML = "";
     return;
   }
   out.sort((a, b) => b.score - a.score);
-  $("insights").innerHTML = out.slice(0, 4).map(i => `<article class="ins ${i.cls}"><div class="k">${i.k}</div><div class="h">${esc(i.h)}</div><div class="d">${esc(i.d)}</div></article>`).join("");
+  const shown = out.slice(0, 4);
+  $("insights").innerHTML = shown.map(i => `<article class="ins ${i.cls}"><div class="k">${esc(i.k)}</div><div class="n">${esc(i.n)}</div><div class="h">${esc(i.h)}</div><div class="d">${esc(i.d)}</div></article>`).join("");
+  $("insDots").innerHTML = shown.length > 1 ? shown.map((_, i) => `<i class="${i === 0 ? "on" : ""}"></i>`).join("") : "";
 }
+$("insights").addEventListener("scroll", () => {
+  const el = $("insights"), cards = el.querySelectorAll(".ins"); if(!cards.length) return;
+  const i = Math.round(el.scrollLeft / Math.max(1, cards[0].offsetWidth + 10));
+  $("insDots").querySelectorAll("i").forEach((d, j) => d.classList.toggle("on", j === Math.min(i, cards.length - 1)));
+}, {passive: true});
 function peakToday(){
   const t = S.ser?.t || [], vals = seriesVals(), today = S.L.snapshot.slice(0,10);
   let best = null;
@@ -587,104 +683,126 @@ function peakToday(){
   return best;
 }
 
+// ======================================================== striscia indicatori
+function renderKpis(){
+  const f = F(), a = f.adesso || {}, sol = f.solito_adesso, r = f.ritmo || {}, sa = f.solito_arrivi_ora;
+  const lomb = S.focus === "LOMBARDIA";
+  const k = [];
+  k.push(`<div class="kpi main"><div class="l">Mezzi in missione <button class="info" data-info="kpi" aria-expanded="false" aria-label="Come si calcolano gli indicatori">i</button></div>
+    <div class="v">${fmt(a.missioni)}</div>
+    <div class="s">${sol ? `${devTxt(pct(a.missioni, sol.med))} · di solito ~${fmt(sol.med)}, picchi fino a ${fmt(sol.p90)}` : `Confronto col solito dopo ~1 settimana di raccolta`}</div></div>`);
+  let s2 = "Serve almeno un'ora di letture.";
+  if(r.arrivi_1h){ const [n, u] = everyTxt(r.arrivi_1h); s2 = `una ogni ${n} ${u}${sa ? ` · ${devTxt(pct(r.arrivi_1h, sa.med))}` : ""}`; }
+  k.push(`<div class="kpi"><div class="l">Uscite, ultima ora</div><div class="v">${fmt(r.arrivi_1h)}</div><div class="s">${s2}</div></div>`);
+  const dTitle = "Stima con le curve cumulate: tempo trascorso da quando le uscite avevano raggiunto il numero di mezzi già rientrati.";
+  k.push(`<div class="kpi"><div class="l">Durata media di una missione</div><div class="v">${r.durata_min ? `${est(r.durata_min, dTitle)} <small>min</small>` : "–"}</div>
+    <div class="s">${!lomb && S.L.regione.ritmo?.durata_min ? `regione ≈${S.L.regione.ritmo.durata_min} min` : "viaggio, soccorso, trasporto e consegna"}</div></div>`);
+  const og = f.oggi?.missioni, ie = f.ieri_stessa_ora?.missioni, p = pct(og, ie);
+  k.push(`<div class="kpi"><div class="l">Uscite oggi</div><div class="v">${fmt(og)}</div>
+    <div class="s">${p != null ? `<span class="${p >= 5 ? "delta-up" : p <= -5 ? "delta-down" : "delta-flat"}">${signed(p)}</span> su ieri alla stessa ora (${fmt(ie)})` : ""}</div></div>`);
+  const pr = proiezione(f);
+  k.push(`<div class="kpi"><div class="l">Proiezione a fine giornata</div><div class="v">${pr ? est(fmt(pr.v), "Stima: " + pr.how) : "–"}</div>
+    <div class="s">${f.ieri ? `ieri in tutto ${fmt(f.ieri.missioni)}` : ""}</div></div>`);
+  $("kpis").innerHTML = k.join("");
+}
+
 // ======================================================== flotta
 function seriesVals(field = "missioni"){
   if(!S.ser) return [];
   if(S.focus === "LOMBARDIA") return S.ser.regione[field] || [];
   return field === "missioni" ? (S.ser.zone[S.focus] || []) : [];
 }
-function sparkline(vals, color){
-  const v = vals.slice(-144).filter(x => x != null);
+function sparkline(vals, color, n = 144, cls = "spark", W = 120, H = 24){
+  const v = vals.slice(-n).filter(x => x != null);
   if(v.length < 3) return "";
-  const W = 120, H = 26, max = Math.max(1, ...v), min = Math.min(...v);
+  const max = Math.max(1, ...v), min = Math.min(...v);
   const pts = v.map((x, i) => `${(i/(v.length-1)*W).toFixed(1)},${(H - 2 - (x-min)/Math.max(1,max-min)*(H-4)).toFixed(1)}`).join(" ");
-  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(${color})" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
+  return `<svg class="${cls}" viewBox="0 0 ${W} ${H}"${cls === "spark" ? "" : ` width="${W}"`} height="${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(${color})" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
 }
 function renderFleet(){
-  const f = F(), a = f.adesso || {}, sol = f.solito_adesso;
-  $("mezzi").textContent = fmt(a.missioni);
-  $("mezziCmp").innerHTML = sol ? `${devTxt(pct(a.missioni, sol.med))} <span style="color:var(--muted)">· di solito ~${fmt(sol.med)}</span>`
-    : `<span style="color:var(--muted)">Confronto col solito disponibile dopo ~1 settimana di raccolta</span>`;
-  const serv = [["soccorso_secondario", "trasporto secondario", "trasporti secondari"], ["trasporto_organi", "trasporto organi", "trasporti organi"], ["soccorso_alpino", "intervento del Soccorso Alpino", "interventi del Soccorso Alpino"]]
-    .filter(([k]) => a[k] > 0).map(([k, s1, s2]) => `${fmt(a[k])} ${a[k] === 1 ? s1 : s2}`);
-  const extra = [];
-  if(f.senza_mezzo_zona > 0) extra.push(`<span style="color:var(--warn)">${fmt(f.senza_mezzo_zona)} interventi senza un mezzo della zona</span>`);
-  const servMsb = S.focus === "LOMBARDIA" ? S.L.zone.reduce((x, z) => x + (z.msb_servizio || 0), 0) : f.msb_servizio;
-  if(servMsb && a.msb != null){
-    const o = Math.round(a.msb / servMsb * 100);
-    extra.push(`MSB fuori ${fmt(a.msb)} su ~${fmt(servMsb)} in servizio a quest'ora (<b>${o}%</b>)${a.msb > servMsb ? " · oltre le postazioni: mezzi aggiuntivi o di altre zone" : ""}${f.msb_servizio_fonte && f.msb_servizio_fonte.startsWith("AREU 2024") ? " · postazioni AREU 2024, senza orari" : ""}`);
-  }
-  if(f.carico_alto) extra.push(`<span style="color:var(--warn)">carico alto per la zona: attese più probabili</span>`);
-  if(serv.length) extra.push(`servizi in corso: ${serv.join(", ")}`);
-  $("eventi").innerHTML = (a.totale_missioni ? `su <b class="num">${fmt(a.totale_missioni)}</b> interventi in corso · ${fmt(a.missioni / a.totale_missioni, 2)} mezzi per intervento` : (a.missioni === 0 ? "nessun intervento in corso" : ""))
-    + (extra.length ? `<br>${extra.join(" · ")}` : "");
+  const f = F(), a = f.adesso || {};
   const lomb = S.focus === "LOMBARDIA";
   $("fleet").innerHTML = VEH.map(([k, code, label, col]) => {
     const v = a[k] ?? null, share = a.missioni ? Math.round((v || 0) / a.missioni * 100) : null;
     const sp = lomb ? sparkline(S.ser.regione[k] || [], col) : "";
     return `<div class="veh ${k === "elisoccorso" ? "eli" : ""} ${k === "elisoccorso" && v > 0 ? "on" : ""}">
       <div class="t" style="color:var(${col})">${ICON[k]}<span style="color:var(--text-2)"><b style="color:var(--text)">${code}</b> · ${label}</span></div>
-      <div class="v num">${fmt(v)}</div><div class="s">${k === "elisoccorso" ? (v > 0 ? "in volo adesso" : "nessuno in volo") : share != null ? `${share}% dei mezzi fuori` : ""}</div>${sp}</div>`;
+      <div class="v num">${fmt(v)}</div><div class="s">${k === "elisoccorso" ? (v > 0 ? "in volo adesso" : "nessuno in volo") : share != null ? `${share}% dei mezzi in missione` : ""}</div>${sp}</div>`;
   }).join("");
   const tot = CODES.reduce((s, [k]) => s + (a[k] || 0), 0);
   $("codesBar").innerHTML = tot ? CODES.filter(([k]) => a[k]).map(([k, l, c]) => `<span style="flex:${a[k]};background:var(${c})" title="${l}: ${a[k]}"></span>`).join("") : `<span style="flex:1;background:var(--grid)"></span>`;
   const day = f.oggi;
   $("codesLeg").innerHTML = CODES.map(([k, l, c]) => `<span><i class="sw" style="background:var(${c})"></i>${l} <b class="num">${fmt(a[k])}</b>${tot ? ` <span style="color:var(--muted)">(${Math.round((a[k]||0)/tot*100)}%)</span>` : ""}</span>`).join("")
-    + (day?.missioni ? `<span style="color:var(--muted)">· oggi in tutto: ${Math.round(day.rosso/day.missioni*100)}% rossi</span>` : "");
+    + (day?.missioni ? `<span style="color:var(--muted)">· oggi in tutto ${Math.round(day.rosso/day.missioni*100)}% rossi</span>` : "");
+  const x = [];
+  if(a.totale_missioni) x.push(`<b>${fmt(a.totale_missioni)}</b> interventi in corso · <b>${fmt(a.missioni / a.totale_missioni, 2)}</b> mezzi per intervento`);
+  else if(a.missioni === 0) x.push("nessun intervento in corso");
+  const mx = maxSerie();
+  if(mx && a.missioni != null){
+    const q = Math.min(1, a.missioni / mx);
+    x.push(`rispetto al massimo degli ultimi 7 giorni (${fmt(mx)}) <span class="meter"><i style="width:${Math.round(q*100)}%"></i></span><b>${Math.round(a.missioni / mx * 100)}%</b>`);
+  }
+  if(f.senza_mezzo_zona > 0) x.push(`<span class="alert">⚠ ${fmt(f.senza_mezzo_zona)} interventi senza un mezzo della zona</span>`);
+  if(f.carico_alto) x.push(`<span class="alert">⚠ <span class="est" title="Stima: MSB in missione oltre il 90° percentile della zona negli ultimi 7 giorni">carico alto per la zona</span>: attese più probabili</span>`);
+  const serv = [["soccorso_secondario", "trasporto secondario", "trasporti secondari"], ["trasporto_organi", "trasporto organi", "trasporti organi"], ["soccorso_alpino", "intervento del Soccorso Alpino", "interventi del Soccorso Alpino"]]
+    .filter(([k]) => a[k] > 0).map(([k, s1, s2]) => `${fmt(a[k])} ${a[k] === 1 ? s1 : s2}`);
+  if(serv.length) x.push(`servizi in corso: ${serv.join(", ")}`);
+  $("fleetX").innerHTML = x.join("<br>");
 }
 
-// ======================================================== ritmo
-function renderRitmo(){
-  const f = F(), r = f.ritmo || {}, sa = f.solito_arrivi_ora;
-  $("r1").innerHTML = r.arrivi_1h != null ? fmt(r.arrivi_1h) : "–";
-  $("r1x").innerHTML = r.arrivi_1h == null ? "Serve almeno un'ora di letture." : sa ? `di solito a quest'ora ~${fmt(sa.med)} · ${devTxt(pct(r.arrivi_1h, sa.med))}` : (r.arrivi_3h ? `ultime 3 ore: ${fmt(r.arrivi_3h)}` : "");
-  if(r.arrivi_1h){
-    const s = 3600 / r.arrivi_1h;
-    $("rEvery").innerHTML = s < 90 ? `${Math.round(s)} <small>secondi</small>` : `${fmt(s/60, 1)} <small>minuti</small>`;
-  } else $("rEvery").textContent = "–";
-  $("rDur").innerHTML = r.durata_min ? `~${r.durata_min} <small>minuti</small>` : "–";
-  if(S.focus !== "LOMBARDIA" && r.durata_min && S.L.regione.ritmo?.durata_min)
-    $("rDurX").textContent = `Media regionale ~${S.L.regione.ritmo.durata_min} min. Stima: mezzi in missione ÷ invii orari (ultime 3 ore).`;
-  else $("rDurX").textContent = "Stima: mezzi in missione ÷ invii orari (ultime 3 ore). Include viaggio, soccorso, trasporto e consegna in ospedale.";
-}
-
-// ======================================================== mappa zone
+// ======================================================== mappa zone (elenco su telefono)
 function lvl(p){ if(p == null) return ""; return p >= 40 ? "lvl2" : p >= 12 ? "lvl1" : p <= -40 ? "lvl-2" : p <= -12 ? "lvl-1" : ""; }
+function zoneDev(z){ const n = z.adesso || {}, sol = z.solito_adesso; return sol ? (n.missioni - sol.med) / Math.max(sol.med, 6) * 100 : null; }
+function zoneIcons(z){
+  const n = z.adesso || {};
+  return (n.elisoccorso > 0 ? `<span style="color:var(--v-eli)" title="Elisoccorso in volo">${ICON.elisoccorso.replace('width="20" height="14"','width="15" height="11"')}</span>` : "")
+    + (staleOk() && z.fermo_da_min >= 30 ? `<span class="stale" title="Nessuna uscita da ${z.fermo_da_min} min (ultima alle ${z.agg_adesso})"></span>` : "");
+}
 function renderTiles(){
-  const el = $("tiles"); el.innerHTML = "";
-  for(const row of LAYOUT) for(const a of row){
-    const b = document.createElement("button");
-    if(!a){ b.className = "tile empty"; b.tabIndex = -1; b.setAttribute("aria-hidden","true"); el.appendChild(b); continue; }
-    const z = S.L.zone.find(x => x.aat === a);
-    if(!z){ b.className = "tile empty"; el.appendChild(b); continue; }
-    const n = z.adesso || {}, sol = z.solito_adesso;
-    const p = sol ? (n.missioni - sol.med) / Math.max(sol.med, 6) * 100 : null;
-    b.className = `tile ${lvl(p)} ${S.focus === a ? "sel" : ""}`;
-    const tot = CODES.reduce((s,[k]) => s + (n[k]||0), 0);
-    const mb = tot ? CODES.filter(([k]) => n[k]).map(([k,,c]) => `<span style="flex:${n[k]};background:var(${c})"></span>`).join("") : "";
-    const icons = (n.elisoccorso > 0 ? `<span style="color:var(--orange)" title="Elisoccorso in volo">${ICON.elisoccorso.replace('width="20" height="14"','width="15" height="11"')}</span>` : "")
-      + (z.fermo_da_min >= 30 ? `<span class="stale" title="Nessuna nuova uscita da ${z.fermo_da_min} min"></span>` : "");
-    const d = sol ? (Math.abs(Math.round(pct(n.missioni, sol.med))) < 5 ? `come al solito` : `${n.missioni >= sol.med ? "+" : ""}${Math.round(pct(n.missioni, sol.med))}% · solito ${fmt(sol.med)}`) : `${fmt(n.rosso)} rossi`;
-    const ds = sol ? (Math.abs(Math.round(pct(n.missioni, sol.med))) < 5 ? "=" : `${n.missioni >= sol.med ? "+" : ""}${Math.round(pct(n.missioni, sol.med))}%`) : `${fmt(n.rosso)} ross${n.rosso === 1 ? "o" : "i"}`;
-    const sc = z.schede?.senza_mezzo;
-    const dsc = (sc ? `<span style="color:var(--warn)"> · ${sc} senza mezzo</span>` : "") + (z.carico_alto ? `<span style="color:var(--warn)" title="MSB fuori oltre il 90% delle letture degli ultimi 7 giorni"> · carico alto</span>` : "");
-    b.innerHTML = `<span class="ic">${icons}</span><span class="n"><span class="lg">${NICE(a)}</span><span class="sh">${SIGLA[a] || a.slice(0,2)}</span></span><span class="v num">${fmt(n.missioni)}</span><span class="d"><span class="lg">${d}${dsc}</span><span class="sh">${ds}</span></span><span class="mb">${mb}</span>`;
-    b.setAttribute("aria-label", `${NICE(a)}: ${fmt(n.missioni)} mezzi in missione${sol ? `, di solito ${fmt(sol.med)}` : ""}`);
-    b.setAttribute("aria-pressed", S.focus === a);
-    b.onclick = () => { setFocus(a); window.scrollTo({top: 0, behavior: "smooth"}); };
-    el.appendChild(b);
+  const el = $("tiles");
+  const narrow = el.clientWidth && el.clientWidth < 520;
+  if(narrow){
+    const shown = z => z.solito_adesso ? pct(z.adesso?.missioni, z.solito_adesso.med) : -999;
+    const zs = S.L.zone.slice().sort((a, b) => shown(b) - shown(a));
+    el.className = "zlist";
+    el.innerHTML = zs.map(z => {
+      const n = z.adesso || {}, sol = z.solito_adesso, p = sol ? pct(n.missioni, sol.med) : null;
+      return `<button class="zrow ${S.focus === z.aat ? "sel" : ""}" data-a="${z.aat}"><span class="zn">${NICE(z.aat)} ${(z.schede?.senza_mezzo || z.carico_alto) ? `<span class="alert" title="${z.schede?.senza_mezzo ? `${z.schede.senza_mezzo} schede senza mezzo` : "carico alto (stima)"}">⚠</span>` : ""}${zoneIcons(z)}</span><span class="zv">${fmt(n.missioni)}</span>
+        <span style="text-align:right">${p == null ? "–" : `<span class="pill ${devClass(p)}">${signed(p)}</span>`}</span><span class="zr">${fmt(n.rosso)} ross${n.rosso === 1 ? "o" : "i"}</span></button>`;
+    }).join("");
+    el.querySelectorAll(".zrow").forEach(b => b.onclick = () => { setFocus(b.dataset.a); window.scrollTo({top: 0, behavior: "smooth"}); });
+  } else {
+    el.className = "tiles"; el.innerHTML = "";
+    for(const row of LAYOUT) for(const a of row){
+      const b = document.createElement("button");
+      if(!a){ b.className = "tile empty"; b.tabIndex = -1; b.setAttribute("aria-hidden","true"); el.appendChild(b); continue; }
+      const z = S.L.zone.find(x => x.aat === a);
+      if(!z){ b.className = "tile empty"; el.appendChild(b); continue; }
+      const n = z.adesso || {}, sol = z.solito_adesso, p = zoneDev(z);
+      b.className = `tile ${lvl(p)} ${S.focus === a ? "sel" : ""}`;
+      const pp = sol ? Math.round(pct(n.missioni, sol.med)) : null;
+      const d = sol ? (Math.abs(pp) < 5 ? `come al solito` : `${pp >= 0 ? "▲ +" : "▼ "}${pp}% · solito ${fmt(sol.med)}`) : "";
+      const sc = z.schede?.senza_mezzo;
+      // avvisi come icona (dettaglio nel title): nel riquadro resta solo il numero di rossi
+      const avvisi = [sc ? `${sc} schede senza mezzo` : "", z.carico_alto ? "carico alto (stima: MSB oltre il 90° percentile degli ultimi 7 giorni)" : ""].filter(Boolean);
+      const extra = "";
+      b.innerHTML = `<span class="ic">${avvisi.length ? `<span class="alert" style="font-size:12px;line-height:1" title="${esc(avvisi.join(" · "))}">⚠</span>` : ""}${zoneIcons(z)}</span><span class="n">${NICE(a)}</span><span class="v num">${fmt(n.missioni)}</span><span class="d">${d}</span>
+        <span class="r"><i class="cd" style="background:var(--rosso)"></i>${fmt(n.rosso)} ross${n.rosso === 1 ? "o" : "i"}${extra}</span>`;
+      b.setAttribute("aria-label", `${NICE(a)}: ${fmt(n.missioni)} mezzi in missione${sol ? `, di solito ${fmt(sol.med)}` : ""}`);
+      b.setAttribute("aria-pressed", S.focus === a);
+      b.onclick = () => { setFocus(a); window.scrollTo({top: 0, behavior: "smooth"}); };
+      el.appendChild(b);
+    }
   }
   const hasBase = (S.L.giorni_di_storico || 0) >= 7;
-  $("tilesLeg").innerHTML = `<span>Sotto il solito</span><span class="ramp"><i style="background:rgba(57,135,229,.6)"></i><i style="background:rgba(57,135,229,.3)"></i><i style="background:var(--panel-3)"></i><i style="background:rgba(230,103,103,.35)"></i><i style="background:rgba(230,103,103,.7)"></i></span><span>Sopra il solito</span>
-    <span><span class="sw" style="background:var(--rosso)"></span><span class="sw" style="background:var(--giallo);margin-left:-3px"></span><span class="sw" style="background:var(--verde);margin-left:-3px"></span>gravità</span>
-    <span><i class="sw" style="background:var(--muted);border-radius:50%"></i>nessuna uscita da oltre 30 min</span>`
+  $("tilesLeg").innerHTML = `<span>Sotto il solito</span><span class="ramp"><i style="background:rgba(107,147,186,.65)"></i><i style="background:rgba(107,147,186,.32)"></i><i style="background:var(--panel-3)"></i><i style="background:rgba(214,88,158,.38)"></i><i style="background:rgba(214,88,158,.75)"></i></span><span>Sopra il solito</span>`
+    + `<span><span class="alert">⚠</span> schede senza mezzo o carico alto</span>`
+    + (staleOk() ? `<span><i class="stale" style="margin-right:5px"></i>nessuna uscita da oltre 30 min</span>` : "")
     + (hasBase ? "" : `<span style="color:var(--muted)">· storico di ${S.L.giorni_di_storico || 0} giorni: i colori diventano affidabili dopo ~2 settimane</span>`);
 }
 
 // ======================================================== registro eventi
 const tok = s => esc(s).replace(/\[(rosso|giallo|verde|bianco)\]/g, (_, c) => `<i class="cd" style="background:var(--${c})"></i>${c}`);
-function schedeTxt(n){ return n == null ? "" : n > 1 ? `${n} nuove schede` : n === 1 ? "1 nuova scheda" : n === 0 ? "nessuna nuova scheda" : "correzione del conteggio"; }
-// registro "Tutti": sempre le stesse righe nello stesso ordine (Nuove, Partiti, Schede, Rientri, Poi)
 const statoScheda = t => /coperta dopo oltre|copert[ae] da un mezzo/.test(t) ? "ok" : /chius|doppi|nessun MSB in|correzione/.test(t) ? "ko"
   : /senza mezzo per ora|in attesa|con solo/.test(t) ? "wt"
   : /lettura precedente|MSB per |in coppia|copert|hanno un mezzo/.test(t) ? "ok" : "";
@@ -701,25 +819,31 @@ function griglia(e){
   const partiti = [mezzi || "nessun mezzo", R.Codici, R["Riclassif."] ? "riclassificati: " + R["Riclassif."] : ""].filter(Boolean).join(" · ");
   const rientri = [R.Rientri, ...situa].filter(Boolean).join(" · ");
   const riga = (l, h, cls = "") => `<div class="rw${cls}"><span class="l">${l}</span><span>${h}</span></div>`;
-  return riga("Nuove", tok([nuove, motivi].filter(Boolean).join(" · ") || "–"))
-    + riga("Partiti", tok(partiti))
-    + (chips ? riga("Schede", chips) : "")
+  // sempre visibili: Nuove e Partiti; il resto si apre al tocco
+  const extra = (chips ? riga("Schede", chips) : "")
     + (rientri ? riga("Rientri", tok(rientri)) : "")
     + (esiti.length ? riga("Poi", tok(esiti.map(x => x.replace(/^\d+ schede?: /, "")).join(" · ")), " es") : "");
+  return riga("Nuove", tok([nuove, motivi].filter(Boolean).join(" · ") || "–"))
+    + riga("Partiti", tok(partiti))
+    + (extra ? `<details class="more"><summary>dettaglio</summary>${extra}</details>` : "");
 }
 function renderFeed(){
   const all = S.feed?.eventi || [];
   const top = S.feedMode === "top";
-  const ev = all.filter(e => (S.focus === "LOMBARDIA" || e.aat === S.focus) && e.k === (top ? "r" : "u"));
+  const base = all.filter(e => (S.focus === "LOMBARDIA" || e.aat === S.focus) && e.k === (top ? "r" : "u"));
+  const ev = top ? base.filter(e => !S.feedOff.has(e.cat)) : base;
   const dove = S.focus === "LOMBARDIA" ? "in Lombardia" : `a ${NICE(S.focus)}`;
   $("feedHelp").textContent = top
-    ? "Solo le segnalazioni: elisoccorso, raffiche di codici rossi, eventi particolari, picchi, più ambulanze sulla stessa scena, tendenze regionali, traguardi."
-    : "A ogni lettura (5–10 minuti), per ogni zona: schede nuove, mezzi partiti con codice e motivo quando ricostruibili, schede rimaste senza mezzo e come finiscono, rientri.";
-  const present = [...new Set(ev.map(e => e.cat))];
-  $("feedLeg").innerHTML = top && present.length ? Object.entries(CAT).filter(([k]) => present.includes(k)).map(([, [l, c]]) => `<span><i style="background:var(${c})"></i>${l}</span>`).join("") : "";
+    ? "Solo le segnalazioni. Tocca una categoria per nasconderla o mostrarla."
+    : "A ogni lettura, per ogni zona: schede nuove e mezzi partiti; il dettaglio (esiti delle schede, rientri) si apre al tocco.";
+  const present = [...new Set(base.map(e => e.cat))];
+  $("feedLeg").innerHTML = top && present.length ? Object.entries(CAT).filter(([k]) => present.includes(k))
+    .map(([k, [l, c]]) => `<button data-c="${k}" aria-pressed="${!S.feedOff.has(k)}"><i style="background:var(${c})"></i>${l} <span style="color:var(--muted)">${base.filter(e => e.cat === k).length}</span></button>`).join("") : "";
+  $("feedLeg").querySelectorAll("button").forEach(b => b.onclick = () => { const c = b.dataset.c; S.feedOff.has(c) ? S.feedOff.delete(c) : S.feedOff.add(c); renderFeed(); });
   if(!ev.length){
     let msg;
     if(!all.length) msg = "Il registro si riempie confrontando due letture consecutive.";
+    else if(top && base.length) msg = "Tutte le categorie sono nascoste: toccane una per mostrarla.";
     else if(top) msg = `Nessuna segnalazione ${dove} nelle ultime 24 ore. <a href="#" id="feedAll" style="color:var(--text)">Mostra il registro completo</a>.`;
     else msg = `Nessuna nuova scheda o uscita registrata ${dove} nelle ultime 24 ore.`;
     $("feed").innerHTML = `<div class="empty-note">${msg}</div>`;
@@ -736,15 +860,13 @@ function renderFeed(){
       return sep + `<div class="fi"><span class="tm">${hhmm(e.t)}</span><span class="br" style="background:var(${c})"></span>
         <div><div class="zz"><span style="color:var(${c})">${esc(l)}</span> · ${esc(zona(e))}</div><div class="fh">${tok(e.tit)}</div>${e.det ? `<div class="fd">${tok(e.det)}</div>` : ""}</div></div>`;
     }
-    const rows = griglia(e);
     return sep + `<div class="fi"><span class="tm">${hhmm(e.t)}</span><span class="br"></span>
-      <div><div class="zz">${esc(zona(e))}${e.irr ? ` <span class="ns">· letture a ${e.irr} min, dettaglio ridotto</span>` : ""}</div>${rows}</div></div>`;
+      <div><div class="zz">${esc(zona(e))}${e.irr ? ` <span class="ns">· letture a ${e.irr} min, dettaglio ridotto</span>` : ""}</div>${griglia(e)}</div></div>`;
   }).join("");
 }
 document.querySelectorAll("#feedMode button").forEach(b => b.onclick = () => {
   S.feedMode = b.dataset.v; document.querySelectorAll("#feedMode button").forEach(x => x.setAttribute("aria-pressed", x === b)); renderFeed();
 });
-
 document.querySelectorAll("#motMode button").forEach(b => b.onclick = () => {
   S.motMode = b.dataset.v; document.querySelectorAll("#motMode button").forEach(x => x.setAttribute("aria-pressed", x === b)); renderMotivi();
 });
@@ -760,21 +882,23 @@ function renderTrend(){
   const endMs = Date.parse(t[t.length-1]), startMs = endMs - S.hours * 3600e3;
   const key = focusKey();
   const pts = t.map((iso, i) => ({iso, ms: Date.parse(iso), v: vals[i], b: baseAt("in_corso", key, iso)})).filter(p => p.ms >= startMs);
-  const W = Math.max(320, wrap.clientWidth), H = W < 600 ? 210 : 260, m = {l: 34, r: 10, t: 12, b: 24};
+  const W = Math.max(320, wrap.clientWidth), H = W < 600 ? 210 : 260, m = {l: 34, r: 44, t: 22, b: 24};
   const iw = W - m.l - m.r, ih = H - m.t - m.b;
   const yMax = Math.max(5, ...pts.map(p => p.v || 0), ...pts.map(p => p.b?.p90 || 0)) * 1.08;
   const x = ms => m.l + (ms - startMs) / (endMs - startMs) * iw, y = v => m.t + ih - v / yMax * ih;
   let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Mezzi in missione nel tempo">`;
   for(const v of niceTicks(yMax, 4)) s += `<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${m.l-6}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
-  // notti in ombra + etichette
+  // notti in ombra (22–6) e etichette
   const d0 = new Date(startMs); d0.setMinutes(0,0,0);
+  const hourOf = ms => +new Intl.DateTimeFormat("it-IT",{hour:"2-digit",hour12:false,timeZone:"Europe/Rome"}).format(ms);
   for(let ms = d0.getTime(); ms <= endMs; ms += 3600e3){
     if(ms < startMs) continue;
-    const h = +new Intl.DateTimeFormat("it-IT",{hour:"2-digit",hour12:false,timeZone:"Europe/Rome"}).format(ms);
+    const h = hourOf(ms);
+    if(h >= 22 || h < 6) s += `<rect x="${x(ms)}" y="${m.t}" width="${Math.min(x(Math.min(ms + 3600e3, endMs)) - x(ms), W - m.r - x(ms))}" height="${ih}" fill="rgba(255,255,255,.025)"/>`;
     if(h === 0) s += `<line x1="${x(ms)}" x2="${x(ms)}" y1="${m.t}" y2="${m.t+ih}" stroke="var(--line)" stroke-dasharray="2 3"/>`;
     const show = S.hours <= 24 ? h % (W < 600 ? 6 : 3) === 0 : h === 0;
     if(show){
-      const lbl = S.hours <= 24 ? `${String(h).padStart(2,"0")}:00` : new Intl.DateTimeFormat("it-IT",{weekday:"short",day:"numeric",timeZone:"Europe/Rome"}).format(ms);
+      const lbl = S.hours <= 24 ? `${pad(h)}:00` : new Intl.DateTimeFormat("it-IT",{weekday:"short",day:"numeric",timeZone:"Europe/Rome"}).format(ms);
       s += `<text x="${x(ms) + (S.hours > 24 ? 4 : 0)}" y="${H-6}" text-anchor="${S.hours > 24 ? "start" : "middle"}">${lbl}</text>`;
     }
   }
@@ -785,16 +909,16 @@ function renderTrend(){
   for(const r of runs(pts, p => p.v != null)){
     const line = r.map(p => `${x(p.ms)},${y(p.v)}`).join(" ");
     s += `<polygon points="${x(r[0].ms)},${y(0)} ${line} ${x(r[r.length-1].ms)},${y(0)}" fill="url(#gArea)"/>`;
-    s += `<polyline points="${line}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    s += `<polyline points="${line}" fill="none" stroke="var(--data)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
   }
-  // picco del periodo
+  // picco del periodo: punto sulla linea, etichetta fissa in alto a sinistra
   const pk = pts.reduce((a, p) => p.v != null && (!a || p.v > a.v) ? p : a, null);
-  if(pk) s += `<circle cx="${x(pk.ms)}" cy="${y(pk.v)}" r="3.5" fill="var(--bg)" stroke="var(--text)" stroke-width="1.5"/><text x="${Math.min(W-m.r-4, Math.max(m.l+4, x(pk.ms)))}" y="${y(pk.v)-8}" text-anchor="middle" style="fill:var(--text-2)">picco ${pk.v}</text>`;
+  if(pk) s += `<circle cx="${x(pk.ms)}" cy="${y(pk.v)}" r="3.5" fill="var(--bg)" stroke="var(--text)" stroke-width="1.5"/><text x="${m.l}" y="${m.t - 8}" style="fill:var(--text-2)">○ picco del periodo ${pk.v} · ${dayShort(pk.iso)} ${hhmm(pk.iso)}</text>`;
+  // adesso
   const last = pts[pts.length-1];
-  if(last?.v != null) s += `<circle cx="${x(last.ms)}" cy="${y(last.v)}" r="4.5" fill="var(--blue)" stroke="var(--bg)" stroke-width="2"/>`;
-  s += `<defs><linearGradient id="gArea" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#3987e5" stop-opacity=".28"/><stop offset="1" stop-color="#3987e5" stop-opacity="0"/></linearGradient></defs>`;
-  s += `<line class="xh" x1="0" x2="0" y1="${m.t}" y2="${m.t+ih}" stroke="var(--text-2)" visibility="hidden"/><circle class="xd" r="5" fill="var(--blue)" stroke="var(--bg)" stroke-width="2" visibility="hidden"/>`;
-  // punto fissato: l'istante esatto, oppure il centro dell'ora fissata su un altro grafico
+  if(last?.v != null) s += `<line x1="${x(last.ms)}" x2="${x(last.ms)}" y1="${m.t}" y2="${m.t+ih}" stroke="var(--text-2)" stroke-width="1" stroke-dasharray="2 2"/><circle cx="${x(last.ms)}" cy="${y(last.v)}" r="4.5" fill="var(--data)" stroke="var(--bg)" stroke-width="2"/><text x="${x(last.ms) + 8}" y="${y(last.v) + 4}" style="fill:var(--text);font-family:var(--mono);font-weight:650">${last.v}</text><text x="${x(last.ms)}" y="${m.t - 8}" text-anchor="end" style="fill:var(--text-2)">adesso</text>`;
+  s += `<defs><linearGradient id="gArea" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#4f8ff0" stop-opacity=".26"/><stop offset="1" stop-color="#4f8ff0" stop-opacity="0"/></linearGradient></defs>`;
+  s += `<line class="xh" x1="0" x2="0" y1="${m.t}" y2="${m.t+ih}" stroke="var(--text-2)" visibility="hidden"/><circle class="xd" r="5" fill="var(--data)" stroke="var(--bg)" stroke-width="2" visibility="hidden"/>`;
   let pp = null;
   if(S.pin){
     if(S.pin.ms != null) pp = pts.find(p => p.ms === S.pin.ms) || null;
@@ -831,45 +955,53 @@ document.querySelectorAll("#range button").forEach(b => b.onclick = () => {
   S.hours = +b.dataset.v; document.querySelectorAll("#range button").forEach(x => x.setAttribute("aria-pressed", x === b)); renderTrend();
 });
 
-// ======================================================== oggi vs ieri, ora per ora
+// ======================================================== oggi: uscite ora per ora (con il solito)
 function arrRows(){ if(!S.arr) return []; return S.focus === "LOMBARDIA" ? S.arr.regione : (S.arr.zone[S.focus] || []); }
 function renderHourly(){
   const f = F(), rows = arrRows(), n = rows.length, today = rows[n-1] || [], yest = rows[n-2] || [];
-  const cur = S.arr?.ora_corrente ?? 0;
-  const a = f.oggi?.missioni, b = f.ieri_stessa_ora?.missioni, tot = f.ieri?.missioni;
-  $("oggiKv").innerHTML = `<div><div class="v">${fmt(a)}</div><div class="l">mezzi inviati oggi</div></div>
+  const cur = S.arr?.ora_corrente ?? 0, tk = todayKey(), key = focusKey();
+  const a = f.oggi?.missioni, b = f.ieri_stessa_ora?.missioni, tot = f.ieri?.missioni, pr = proiezione(f);
+  $("oggiKv").innerHTML = `<div><div class="v">${fmt(a)}</div><div class="l">uscite oggi</div></div>
     <div><div class="v" style="color:var(--text-2)">${fmt(b)}</div><div class="l">ieri alla stessa ora</div></div>
-    <div><div class="v">${b ? `<span class="${devClass(pct(a,b)) === "up" ? "delta-up" : devClass(pct(a,b)) === "down" ? "delta-down" : "delta-flat"}">${pct(a,b) >= 0 ? "+" : ""}${Math.round(pct(a,b))}%</span>` : "–"}</div><div class="l">differenza</div></div>
+    <div><div class="v">${b ? `<span class="${devClass(pct(a,b)) === "up" ? "delta-up" : devClass(pct(a,b)) === "down" ? "delta-down" : "delta-flat"}">${signed(pct(a,b))}</span>` : "–"}</div><div class="l">differenza</div></div>
+    <div><div class="v">${pr ? est(fmt(pr.v), "Stima: " + pr.how) : "–"}</div><div class="l">proiezione a fine giornata</div></div>
     <div><div class="v" style="color:var(--text-2)">${fmt(tot)}</div><div class="l">ieri in tutto</div></div>
     <div><div class="v">${fmt(f.oggi?.totale_missioni)}</div><div class="l">schede aperte oggi</div></div>`;
   const wrap = $("hourly");
   if(!today.some(v => v != null) && !yest.some(v => v != null)){ wrap.innerHTML = `<div class="empty-note">Il conteggio orario richiede letture continue: compare dopo la prima ora di raccolta.</div>`; $("hourlyRead").innerHTML = ""; return; }
+  const sol = tk ? Array.from({length: 24}, (_, h) => baseAt("arrivi_ora", key, `${tk}T${pad(h)}:00`)) : [];
   const W = Math.max(320, wrap.clientWidth), H = 200, m = {l: 30, r: 8, t: 10, b: 22}, iw = W - m.l - m.r, ih = H - m.t - m.b;
-  const yMax = Math.max(4, ...today.map(v => v || 0), ...yest.map(v => v || 0)) * 1.1;
+  const yMax = Math.max(4, ...today.map(v => v || 0), ...yest.map(v => v || 0), ...sol.map(v => v?.p90 || 0)) * 1.1;
   const bw = iw / 24, y = v => m.t + ih - v / yMax * ih;
-  let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Nuovi mezzi inviati per ora, oggi e ieri">`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Uscite per ora: oggi, ieri e il solito">`;
   for(const v of niceTicks(yMax, 4)) s += `<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${m.l-5}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+  // fascia del solito (mediana → 90° percentile), stesso linguaggio del grafico nel tempo
+  for(const r of runs(sol.map((v, h) => ({v, h})), q => q.v)){
+    const cx = q => m.l + q.h*bw + bw/2;
+    s += `<polygon points="${r.map(q => `${cx(q)},${y(q.v.p90)}`).join(" ")} ${r.slice().reverse().map(q => `${cx(q)},${y(q.v.med)}`).join(" ")}" fill="var(--band)"/>`;
+    s += `<polyline points="${r.map(q => `${cx(q)},${y(q.v.med)}`).join(" ")}" fill="none" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="3 4"/>`;
+  }
   today.forEach((v, h) => {
     if(v == null) return;
     const partial = h === cur;
-    s += `<rect x="${m.l + h*bw + 1}" y="${y(v)}" width="${Math.max(1, bw-2)}" height="${Math.max(0, y(0)-y(v))}" rx="3" fill="var(--blue)" ${partial ? 'fill-opacity=".45" stroke="var(--blue)" stroke-dasharray="3 2"' : ""}/>`;
+    s += `<rect x="${m.l + h*bw + 2}" y="${y(v)}" width="${Math.max(1, bw-4)}" height="${Math.max(0, y(0)-y(v))}" rx="3" fill="var(--data)" ${partial ? 'fill-opacity=".4" stroke="var(--data)" stroke-dasharray="3 2"' : 'fill-opacity=".9"'}/>`;
   });
   const yl = yest.map((v, h) => v == null ? null : `${m.l + h*bw + bw/2},${y(v)}`);
   runs(yl.map((p, i) => ({p, i})), q => q.p).forEach(r => s += `<polyline points="${r.map(q => q.p).join(" ")}" fill="none" stroke="var(--text-2)" stroke-width="1.6" stroke-linejoin="round"/>`);
   yest.forEach((v, h) => { if(v != null) s += `<circle cx="${m.l + h*bw + bw/2}" cy="${y(v)}" r="2.2" fill="var(--text-2)"/>`; });
-  for(let h = 0; h < 24; h += (W < 600 ? 6 : 3)) s += `<text x="${m.l + h*bw + bw/2}" y="${H-5}" text-anchor="middle">${String(h).padStart(2,"0")}</text>`;
-  const ph = pinHour(todayKey());
+  for(let h = 0; h < 24; h += (W < 600 ? 6 : 3)) s += `<text x="${m.l + h*bw + bw/2}" y="${H-5}" text-anchor="middle">${pad(h)}</text>`;
+  const ph = pinHour(tk);
   if(ph != null) s += `<rect x="${m.l + ph*bw}" y="${m.t}" width="${bw}" height="${ih}" rx="3" fill="var(--text)" fill-opacity=".07" stroke="var(--text)" stroke-width="1.5"/>`;
   for(let h = 0; h < 24; h++) s += `<rect class="hb" data-h="${h}" x="${m.l + h*bw}" y="${m.t}" width="${bw}" height="${ih}" fill="transparent"/>`;
   s += `</svg>`;
-  wrap.innerHTML = s;
-  const read = h => `<span class="when2">ore ${String(h).padStart(2,"0")}–${String((h+1)%24).padStart(2,"0")}${h === cur ? " (in corso)" : ""}</span><span><i class="sw" style="background:var(--blue)"></i>Oggi <b>${fmt(today[h])}</b></span><span><i class="sw" style="background:var(--text-2)"></i>Ieri <b>${fmt(yest[h])}</b></span>`;
+  wrap.innerHTML = s + `<div class="legend"><span><i class="sw" style="background:var(--data)"></i>oggi</span><span><i class="sw" style="background:var(--text-2);height:2px;vertical-align:3px"></i>ieri</span><span><i class="sw" style="background:var(--band);border:1px dashed var(--muted)"></i>il solito</span></div>`;
+  const read = h => `<span class="when2">ore ${pad(h)}–${pad((h+1)%24)}${h === cur ? " (in corso)" : ""}</span><span><i class="sw" style="background:var(--data)"></i>Oggi <b>${fmt(today[h])}</b></span><span><i class="sw" style="background:var(--text-2)"></i>Ieri <b>${fmt(yest[h])}</b></span><span>Di solito <b>${sol[h] ? fmt(sol[h].med) : "–"}</b></span>`;
   const def = Math.max(0, today.reduce((a, v, i) => v != null ? i : a, 0) - (cur > 0 && today[cur] != null ? 1 : 0));
   const hDef = () => ph != null ? PIN_LAB + read(ph) : read(def);
   $("hourlyRead").innerHTML = hDef();
   wrap.querySelectorAll(".hb").forEach(r => { const h = +r.dataset.h;
     r.addEventListener("pointerenter", () => $("hourlyRead").innerHTML = read(h));
-    r.addEventListener("click", () => setPin({day: todayKey(), h})); });
+    r.addEventListener("click", () => setPin({day: tk, h})); });
   wrap.querySelector("svg").addEventListener("pointerleave", () => $("hourlyRead").innerHTML = hDef());
 }
 
@@ -878,27 +1010,28 @@ function renderMotivi(){
   const f = F(), now = S.motMode === "now", wrap = $("motivi");
   const o = now ? f.adesso : f.oggi, y = now ? null : f.ieri_stessa_ora;
   $("motWhen").className = now ? "when now" : "when";
-  $("motWhen").innerHTML = now ? `<span class="live-dot"></span>Adesso` : "Oggi · dalle 00:00";
-  $("motHelp").textContent = now ? "Interventi in corso in questo momento, per motivo." : "Schede aperte da mezzanotte, per motivo. Il segno chiaro indica ieri alla stessa ora.";
+  $("motWhen").textContent = now ? "Adesso" : "Dalle 00:00";
+  $("motHelp").textContent = now ? "Interventi in corso in questo momento, per motivo." : "Schede aperte da mezzanotte, per motivo. L'asticella chiara è ieri alla stessa ora; a destra la differenza.";
   const has = o && MOTIVI.some(([k]) => o[k] != null);
   if(!has){ wrap.innerHTML = `<div class="empty-note">${now ? "I motivi degli eventi in corso compaiono dalla prossima lettura (entro pochi minuti)." : "Nessun dato di oggi."}</div>`; $("motiviRead").innerHTML = ""; return; }
   const data = MOTIVI.map(([k, l]) => ({k, l, a: o[k] || 0, b: y ? (y[k] || 0) : null})).filter(d => d.a > 0 || (d.b || 0) > 0).sort((p, q) => q.a - p.a).slice(0, 9);
-  const W = Math.max(300, wrap.clientWidth), rowH = 22, gap = 7, lw = Math.min(170, W * .42), rw = 40, iw = W - lw - rw;
+  const W = Math.max(300, wrap.clientWidth), rowH = 22, gap = 7, lw = Math.min(170, W * .4), rw = y ? 92 : 44, iw = W - lw - rw;
   const H = data.length * (rowH + gap);
   const max = Math.max(1, ...data.map(d => Math.max(d.a, d.b || 0)));
   let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Schede per motivo">`;
   data.forEach((d, i) => {
     const yy = i * (rowH + gap), w = Math.max(2, d.a / max * iw);
     s += `<text x="0" y="${yy + rowH/2 + 4}" style="fill:var(--text-2)">${esc(d.l)}</text>`;
-    s += `<rect x="${lw}" y="${yy}" width="${w}" height="${rowH}" rx="4" fill="var(--blue)"/>`;
+    s += `<rect x="${lw}" y="${yy}" width="${w}" height="${rowH}" rx="4" fill="var(--data)" fill-opacity=".85"/>`;
     if(d.b != null) s += `<rect x="${lw + d.b / max * iw - 1.5}" y="${yy - 3}" width="3" height="${rowH + 6}" rx="1.5" fill="var(--text)" opacity=".85"/>`;
-    s += `<text x="${lw + Math.max(w, d.b != null ? d.b/max*iw : 0) + 6}" y="${yy + rowH/2 + 4}" style="fill:var(--text);font-family:var(--mono)">${fmt(d.a)}</text>`;
+    s += `<text x="${W - rw + 8}" y="${yy + rowH/2 + 4}" style="fill:var(--text);font-family:var(--mono)">${fmt(d.a)}</text>`;
+    if(d.b){ const p = Math.round(pct(d.a, d.b)); s += `<text x="${W}" y="${yy + rowH/2 + 4}" text-anchor="end" style="fill:var(${p >= 5 ? "--dev-up" : p <= -5 ? "--dev-down" : "--muted"});font-family:var(--mono)">${p >= 0 ? "+" : ""}${p}%</text>`; }
     s += `<rect class="mh" data-i="${i}" x="0" y="${yy - gap/2}" width="${W}" height="${rowH + gap}" fill="transparent"/>`;
   });
   s += `</svg>`;
   wrap.innerHTML = s;
   const tot = data.reduce((p, d) => p + d.a, 0) || 1;
-  const read = d => now ? `<span class="when2">${esc(d.l)}</span><span>In corso adesso <b>${fmt(d.a)}</b> (${Math.round(d.a/tot*100)}% degli interventi in corso)</span>${f.oggi ? `<span>Oggi in tutto <b>${fmt(f.oggi[d.k])}</b></span>` : ""}` : `<span class="when2">${esc(d.l)}</span><span>Oggi <b>${fmt(d.a)}</b> (${Math.round(d.a/tot*100)}%)</span><span>Ieri a quest'ora <b>${fmt(d.b)}</b></span>${d.b ? `<span class="${devClass(pct(d.a, d.b)) === "up" ? "delta-up" : devClass(pct(d.a, d.b)) === "down" ? "delta-down" : "delta-flat"}">${pct(d.a,d.b) >= 0 ? "+" : ""}${Math.round(pct(d.a,d.b))}%</span>` : ""}`;
+  const read = d => now ? `<span class="when2">${esc(d.l)}</span><span>In corso adesso <b>${fmt(d.a)}</b> (${Math.round(d.a/tot*100)}% degli interventi in corso)</span>${f.oggi ? `<span>Oggi in tutto <b>${fmt(f.oggi[d.k])}</b></span>` : ""}` : `<span class="when2">${esc(d.l)}</span><span>Oggi <b>${fmt(d.a)}</b> (${Math.round(d.a/tot*100)}%)</span><span>Ieri a quest'ora <b>${fmt(d.b)}</b></span>`;
   $("motiviRead").innerHTML = data.length ? read(data[0]) : "";
   wrap.querySelectorAll(".mh").forEach(r => { const d = data[+r.dataset.i]; r.addEventListener("pointerenter", () => $("motiviRead").innerHTML = read(d)); r.addEventListener("pointerdown", () => $("motiviRead").innerHTML = read(d)); });
 }
@@ -912,23 +1045,20 @@ function renderSchede(){
   }
   const p = (n, d) => d ? Math.round(n / d * 100) : null;
   const etaTxt = x => x.eta_min == null ? "" : x.eta_max < 10 ? "appena comparse" : (x.eta_max - x.eta_min < 5 ? `da ${x.eta_min} min` : `da ${x.eta_min}–${x.eta_max} min`);
-  const rng = x => fmt(x.senza_invio);
-  // barra unica: le schede di oggi divise in parti che sommano al totale
-  // le schede con solo un mezzo avanzato hanno gia' un mezzo: sono contate in "mezzo subito"/"dopo", non qui
   const attesa = b.senza_mezzo || 0;
   const parti = [
-    ["subito", "Mezzo subito", b.con_mezzo_subito, "var(--blue)", "nella stessa lettura",
+    ["subito", "Mezzo subito", b.con_mezzo_subito, "var(--data)", "nella stessa lettura",
       "MSB o mezzo avanzato partito nella stessa lettura in cui compare la scheda (o in quella successiva, entro 6 minuti)."],
-    ["dopo", "Mezzo arrivato dopo", (b.coperte_dopo || 0) + (b.in_carico_altro || 0), "#7fb2ee", "entro 30 minuti",
+    ["dopo", "Mezzo arrivato dopo", (b.coperte_dopo || 0) + (b.in_carico_altro || 0), "var(--data-soft)", "entro 30 minuti",
       `MSB partito più tardi per una scheda rimasta senza mezzo: un MSB in più rispetto alle schede nuove della lettura.${b.in_carico_altro ? ` Comprende ${fmt(b.in_carico_altro)} interventi presi in carico senza un mezzo della zona.` : ""}`],
-    ["senza", "Chiuse senza invio", b.senza_invio, "var(--orange)", `stima${b.doppie ? ` · ${fmt(b.doppie)} chiamat${b.doppie === 1 ? "a doppia" : "e doppie"}` : ""}`,
+    ["senza", "Chiuse senza invio", b.senza_invio, "var(--c-senza)", `stima${b.doppie ? ` · ${fmt(b.doppie)} chiamat${b.doppie === 1 ? "a doppia" : "e doppie"}` : ""}`,
       `Nessun mezzo in 30 minuti: risolte al telefono, rifiuto, annullo o chiamata doppia.${b.doppie ? ` ${fmt(b.doppie)} sono chiamate doppie per lo stesso incidente (più schede, un solo intervento).` : ""} Sbaglia circa 1 volta su 10: alcune vengono coperte più tardi.`],
-    ["attesa", "Senza mezzo adesso", attesa, "var(--warn)", attesa ? (etaTxt(b) || "in attesa o già chiuse") : "nessuna",
+    ["attesa", "Senza mezzo adesso", attesa, "var(--alert)", attesa ? (etaTxt(b) || "in attesa o già chiuse") : "nessuna",
       `Schede che adesso non hanno ancora un MSB: in attesa oppure già chiuse al telefono (nei primi 30 minuti non si distinguono).${b.avanzato_attesa_msb ? ` Altre ${fmt(b.avanzato_attesa_msb)} hanno solo un mezzo avanzato sul posto e nessun MSB (contate fra quelle con un mezzo).` : ""}${b.annullate ? ` Oggi AREU ha tolto ${fmt(b.annullate)} schede senza mezzo (annullate o unite ad altre).` : ""}`],
   ];
   $("schKv").innerHTML = `<div class="kv">
     <div><div class="v">${fmt(b.schede)}</div><div class="l">schede aperte oggi</div></div>
-    ${parti.map(x => `<div><div class="v"${x[0] === "senza" ? ' style="color:var(--orange)"' : x[0] === "attesa" && x[2] ? ' style="color:var(--warn)"' : ""}>${fmt(x[2] || 0)}</div>
+    ${parti.map(x => `<div><div class="v"${x[0] === "senza" ? ' style="color:var(--c-senza)"' : x[0] === "attesa" && x[2] ? ' style="color:var(--alert)"' : ""}>${x[0] === "senza" ? est(fmt(x[2] || 0), "Stima: nessun mezzo partito entro 30 minuti") : fmt(x[2] || 0)}</div>
       <div class="l">${x[1].toLowerCase()} <button class="info" data-k="${x[0]}" aria-expanded="false" aria-label="Spiegazione: ${x[1]}">i</button></div>
       <div class="s">${p(x[2] || 0, b.schede) ?? "–"}% · ${x[4]}</div></div>`).join("")}</div>
     <div class="sinfo" id="schInfo" hidden></div>
@@ -943,7 +1073,6 @@ function renderSchede(){
     if(aperto){ box.hidden = true; return; }
     bt.setAttribute("aria-expanded", "true"); box.textContent = info[bt.dataset.k]; box.hidden = false;
   });
-  // grafico: schede per ora, divise in con mezzo / chiuse senza invio
   const ore = b.ore || [], wrap = $("schOre");
   const rows = ore.map((v, h) => v ? {h, tot: v[0], senza: Math.min(v[1], v[0]), con: Math.max(0, v[0] - v[1])} : null);
   if(!rows.some(r => r && r.tot)){ wrap.innerHTML = `<div class="empty-note">Il grafico orario si riempie durante la giornata.</div>`; $("schRead").innerHTML = ""; }
@@ -957,15 +1086,15 @@ function renderSchede(){
       if(!r || !r.tot) return;
       const x = m.l + r.h * bw + 1, w = Math.max(1, bw - 2), op = r.h === cur ? ' fill-opacity=".5"' : "";
       const yc = y(r.con), hc = y(0) - yc;
-      s += `<rect x="${x}" y="${yc}" width="${w}" height="${Math.max(0, hc)}" rx="2" fill="var(--blue)"${op}/>`;
-      if(r.senza){ const ys = y(r.con + r.senza), hs = yc - ys - 2; if(hs > 0) s += `<rect x="${x}" y="${ys}" width="${w}" height="${hs}" rx="2" fill="var(--orange)"${op}/>`; }
+      s += `<rect x="${x}" y="${yc}" width="${w}" height="${Math.max(0, hc)}" rx="2" fill="var(--data)"${op}/>`;
+      if(r.senza){ const ys = y(r.con + r.senza), hs = yc - ys - 2; if(hs > 0) s += `<rect x="${x}" y="${ys}" width="${w}" height="${hs}" rx="2" fill="var(--c-senza)"${op}/>`; }
     });
-    for(let h = 0; h < 24; h += (W < 600 ? 6 : 3)) s += `<text x="${m.l + h*bw + bw/2}" y="${H-5}" text-anchor="middle">${String(h).padStart(2,"0")}</text>`;
+    for(let h = 0; h < 24; h += (W < 600 ? 6 : 3)) s += `<text x="${m.l + h*bw + bw/2}" y="${H-5}" text-anchor="middle">${pad(h)}</text>`;
     const ph = pinHour(todayKey());
     if(ph != null) s += `<rect x="${m.l + ph*bw}" y="${m.t}" width="${bw}" height="${ih}" rx="3" fill="var(--text)" fill-opacity=".07" stroke="var(--text)" stroke-width="1.5"/>`;
     for(let h = 0; h < 24; h++) s += `<rect class="sb" data-h="${h}" x="${m.l + h*bw}" y="${m.t}" width="${bw}" height="${ih}" fill="transparent"/>`;
-    wrap.innerHTML = s + `</svg><div class="legend"><span><i class="sw" style="background:var(--blue)"></i>con mezzo (subito o dopo)</span><span><i class="sw" style="background:var(--orange)"></i>chiuse senza invio (stima)</span><span style="color:var(--muted)">ora in corso più chiara: parziale</span></div>`;
-    const read = h => { const r = rows[h]; return r ? `<span class="when2">ore ${String(h).padStart(2,"0")}–${String((h+1)%24).padStart(2,"0")}</span><span>Schede <b>${fmt(r.tot)}</b></span><span><i class="sw" style="background:var(--blue)"></i>Con mezzo <b>${fmt(r.con)}</b></span><span><i class="sw" style="background:var(--orange)"></i>Senza invio <b>${fmt(r.senza)}</b>${r.tot ? ` (${Math.round(r.senza / r.tot * 100)}%)` : ""}</span>` : `<span class="when2">ore ${String(h).padStart(2,"0")}–${String((h+1)%24).padStart(2,"0")}</span><span>nessun dato</span>`; };
+    wrap.innerHTML = s + `</svg><div class="legend"><span><i class="sw" style="background:var(--data)"></i>con mezzo (subito o dopo)</span><span><i class="sw" style="background:var(--c-senza)"></i>chiuse senza invio (stima)</span><span style="color:var(--muted)">ora in corso più chiara: parziale</span></div>`;
+    const read = h => { const r = rows[h]; return r ? `<span class="when2">ore ${pad(h)}–${pad((h+1)%24)}</span><span>Schede <b>${fmt(r.tot)}</b></span><span><i class="sw" style="background:var(--data)"></i>Con mezzo <b>${fmt(r.con)}</b></span><span><i class="sw" style="background:var(--c-senza)"></i>Senza invio <b>≈${fmt(r.senza)}</b>${r.tot ? ` (${Math.round(r.senza / r.tot * 100)}%)` : ""}</span>` : `<span class="when2">ore ${pad(h)}–${pad((h+1)%24)}</span><span>nessun dato</span>`; };
     const def = Math.max(0, cur - 1);
     const sDef = () => ph != null ? PIN_LAB + read(ph) : read(def);
     $("schRead").innerHTML = sDef();
@@ -974,45 +1103,46 @@ function renderSchede(){
       r.addEventListener("click", () => setPin({day: todayKey(), h})); });
     wrap.querySelector("svg").addEventListener("pointerleave", () => $("schRead").innerHTML = sDef());
   }
-  // tabella per zona
   const zs = S.L.zone.filter(z => z.schede).sort((a, c) => c.schede.schede - a.schede.schede);
   const R = S.L.regione.schede;
   const tr = (a, x, sel, bold) => `<tr data-a="${a}" class="${sel ? "sel" : ""}"${bold ? ' style="font-weight:700"' : ""}><td${bold ? ' style="border-top:1px solid var(--line)"' : ""}>${NICE(a)}</td>${[
-      fmt(x.schede), fmt(x.con_mezzo_subito), fmt((x.coperte_dopo || 0) + (x.in_carico_altro || 0)), rng(x), x.schede ? `${Math.round(x.senza_invio / x.schede * 100)}%` : "–",
-      (x.senza_mezzo ? `<span style="color:var(--warn)">${fmt(x.senza_mezzo)}</span>${x.eta_min != null && !bold ? ` <span style="color:var(--muted)">${x.eta_max < 10 ? "nuove" : `${x.eta_min}–${x.eta_max}′`}</span>` : ""}` : "0")
+      fmt(x.schede), fmt(x.con_mezzo_subito), fmt((x.coperte_dopo || 0) + (x.in_carico_altro || 0)), fmt(x.senza_invio), x.schede ? `${Math.round(x.senza_invio / x.schede * 100)}%` : "–",
+      (x.senza_mezzo ? `<span style="color:var(--alert)">${fmt(x.senza_mezzo)}</span>${x.eta_min != null && !bold ? ` <span style="color:var(--muted)">${x.eta_max < 10 ? "nuove" : `${x.eta_min}–${x.eta_max}′`}</span>` : ""}` : "0")
         + (x.avanzato_attesa_msb ? ` <span style="color:var(--muted)" title="con solo mezzo avanzato, nessun MSB">+${x.avanzato_attesa_msb} av.</span>` : ""),
       fmt(x.rinforzi)
     ].map(v => `<td${bold ? ' style="border-top:1px solid var(--line)"' : ""}>${v}</td>`).join("")}</tr>`;
-  $("schTab").innerHTML = `<table><thead><tr><th>Zona</th><th>Schede</th><th title="Mezzo partito nella stessa lettura">Subito</th><th title="Mezzo arrivato entro 30 minuti">Dopo</th><th title="Stima: nessun mezzo in 30 minuti">Senza invio</th><th>%</th><th title="Schede che adesso non hanno nessun mezzo">Senza mezzo</th><th title="MSB su interventi già attivi">Rinforzi</th></tr></thead><tbody>${
+  $("schTab").innerHTML = `<table><thead><tr><th>Zona</th><th>Schede</th><th title="Mezzo partito nella stessa lettura">Subito</th><th title="Mezzo arrivato entro 30 minuti">Dopo</th><th title="Stima: nessun mezzo in 30 minuti">≈ Senza invio</th><th>%</th><th title="Schede che adesso non hanno nessun mezzo">Senza mezzo</th><th title="MSB su interventi già attivi">Rinforzi</th></tr></thead><tbody>${
     zs.map(z => tr(z.aat, z.schede, S.focus === z.aat)).join("") + (R ? tr("LOMBARDIA", R, S.focus === "LOMBARDIA", true) : "")}</tbody></table>`;
-  $("schTab").querySelectorAll("tbody tr").forEach(r => r.onclick = () => { S.focus = r.dataset.a; renderAll(); window.scrollTo({top: 0, behavior: "smooth"}); });
+  $("schTab").querySelectorAll("tbody tr").forEach(r => r.onclick = () => goZone(r.dataset.a));
 }
 
-// ======================================================== heatmap
-const RAMP = ["#132235","#163150","#1c4472","#225996","#2a6fc0","#3987e5","#6da7ec","#a9cdf6"];
+// ======================================================== settimana (heatmap)
+const RAMP = ["#132235","#163150","#1c4472","#225996","#2a6fc0","#4f8ff0","#7fabf2","#b4d0f8"];
 function renderHeat(){
   const wrap = $("heat"), rows = arrRows(), days = S.arr?.giorni || [], cur = S.arr?.ora_corrente ?? -1;
   if(!rows.some(r => r.some(v => v != null))){ wrap.innerHTML = `<div class="empty-note">La mappa del ritmo si riempie ora dopo ora.</div>`; $("heatRead").innerHTML = ""; return; }
-  const W = Math.max(320, wrap.clientWidth), lw = 52, cw = (W - lw) / 24, ch = W < 600 ? 20 : 26, H = rows.length * ch + 20;
+  const byH = Array.from({length: 24}, (_, h) => { const v = rows.slice(0, -1).map(r => r[h]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; });
+  const W = Math.max(320, wrap.clientWidth), lw = 60, cw = (W - lw) / 24, ch = W < 600 ? 20 : 26, gapM = 8, H = (rows.length + 1) * ch + gapM + 20;
   const all = rows.flat().filter(v => v != null), max = Math.max(1, ...all);
   const col = v => RAMP[Math.min(RAMP.length - 1, Math.floor(Math.sqrt(v / max) * RAMP.length))];
-  let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Nuovi mezzi inviati per ora negli ultimi 8 giorni">`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Uscite per ora negli ultimi 8 giorni">`;
   rows.forEach((r, i) => {
-    const iso = days[i] + "T12:00", we = wd(iso) >= 5;
-    s += `<text x="0" y="${i*ch + ch/2 + 4}" style="fill:${we ? "var(--text)" : "var(--text-2)"};font-weight:${we ? 650 : 400}">${dayShort(iso)}</text>`;
+    const iso = days[i] + "T12:00", fe = festivo(days[i]);
+    s += `<text x="0" y="${i*ch + ch/2 + 4}" style="fill:${fe ? "var(--text)" : "var(--text-2)"};font-weight:${fe ? 650 : 400}">${dayShort(iso)}${fe && wd(iso) < 5 ? " ·fest." : ""}</text>`;
     r.forEach((v, h) => {
       const isCur = i === rows.length - 1 && h === cur, isPin = pinHour(days[i]) === h;
       s += `<rect class="hc" data-i="${i}" data-h="${h}" x="${lw + h*cw + 1}" y="${i*ch + 1}" width="${cw - 2}" height="${ch - 2}" rx="3" fill="${v == null ? "var(--panel-2)" : col(v)}" ${isPin ? 'stroke="#fff" stroke-width="2.5"' : isCur ? 'stroke="var(--text)" stroke-width="1.5"' : ""}/>`;
     });
   });
-  for(let h = 0; h < 24; h += (W < 600 ? 6 : 3)) s += `<text x="${lw + h*cw + cw/2}" y="${H-4}" text-anchor="middle">${String(h).padStart(2,"0")}</text>`;
+  const ym = rows.length * ch + gapM;
+  s += `<text x="0" y="${ym + ch/2 + 4}" style="fill:var(--muted)">media</text>`;
+  byH.forEach((v, h) => { s += `<rect x="${lw + h*cw + 1}" y="${ym + 1}" width="${cw - 2}" height="${ch - 2}" rx="3" fill="${v == null ? "var(--panel-2)" : col(v)}" stroke="var(--line)"/>`; });
+  for(let h = 0; h < 24; h += (W < 600 ? 6 : 3)) s += `<text x="${lw + h*cw + cw/2}" y="${H-4}" text-anchor="middle">${pad(h)}</text>`;
   s += `</svg>`;
   wrap.innerHTML = s + `<div class="legend"><span>Poche uscite</span><span class="ramp">${RAMP.map(c => `<i style="background:${c}"></i>`).join("")}</span><span>Molte (max ${fmt(max)}/ora)</span><span><i class="sw" style="background:var(--panel-2)"></i>non ancora raccolto</span></div>`;
-  // ora tipica di punta
-  const byH = Array.from({length: 24}, (_, h) => { const v = rows.slice(0, -1).map(r => r[h]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; });
   const pkH = byH.reduce((a, v, h) => v != null && (a == null || v > byH[a]) ? h : a, null), loH = byH.reduce((a, v, h) => v != null && (a == null || v < byH[a]) ? h : a, null);
-  const def = pkH != null ? `<span>Ora di punta tipica: <b>${String(pkH).padStart(2,"0")}–${String(pkH+1).padStart(2,"0")}</b> (~${fmt(byH[pkH])} invii)</span><span>Ora più tranquilla: <b>${String(loH).padStart(2,"0")}–${String(loH+1).padStart(2,"0")}</b> (~${fmt(byH[loH])})</span>` : "";
-  const cella = (i, h) => `<span class="when2">${dayShort(days[i] + "T12:00")} · ore ${String(h).padStart(2,"0")}–${String((h+1)%24).padStart(2,"0")}</span><span>Mezzi inviati <b>${fmt(rows[i][h])}</b></span>${byH[h] != null ? `<span>Media dei giorni precedenti <b>${fmt(byH[h])}</b></span>` : ""}`;
+  const def = pkH != null ? `<span>Ora di punta tipica: <b>${pad(pkH)}–${pad(pkH+1)}</b> (~${fmt(byH[pkH])} uscite)</span><span>Ora più tranquilla: <b>${pad(loH)}–${pad(loH+1)}</b> (~${fmt(byH[loH])})</span>` : "";
+  const cella = (i, h) => `<span class="when2">${dayShort(days[i] + "T12:00")} · ore ${pad(h)}–${pad((h+1)%24)}</span><span>Uscite <b>${fmt(rows[i][h])}</b></span>${byH[h] != null ? `<span>Media dei giorni precedenti <b>${fmt(byH[h])}</b></span>` : ""}`;
   const pi = S.pin ? days.indexOf(S.pin.day) : -1;
   const hDef = () => pi >= 0 ? PIN_LAB + cella(pi, S.pin.h) : def;
   $("heatRead").innerHTML = hDef();
@@ -1024,36 +1154,49 @@ function renderHeat(){
   wrap.querySelector("svg").addEventListener("pointerleave", () => $("heatRead").innerHTML = hDef());
 }
 
-// ======================================================== tabella
+// ======================================================== tabella (colonne raggruppate)
 function renderTable(){
+  const dev = z => z.solito_adesso ? pct(z.adesso?.missioni, z.solito_adesso.med) : null;
+  const q = z => { const mx = z.aat === "LOMBARDIA" ? Math.max(...(S.ser?.regione?.missioni || []).filter(v => v != null)) : zoneMax(z.aat); return mx && z.adesso ? z.adesso.missioni / mx : null; };
+  // [chiave, intestazione, valore, ordinamento, gruppo, nascosta su telefono]
   const cols = [
-    ["aat","Zona", z => NICE(z.aat), z => z.aat],
-    ["mezzi","Mezzi fuori", z => fmt(z.adesso?.missioni), z => z.adesso?.missioni ?? -1],
-    ["solito","Solito", z => z.solito_adesso ? fmt(z.solito_adesso.med) : "–", z => z.solito_adesso?.med ?? -1],
-    ["dev","Δ", z => { const p = z.solito_adesso ? pct(z.adesso?.missioni, z.solito_adesso.med) : null; return p == null ? "–" : `<span class="pill ${devClass(p)}">${p >= 0 ? "+" : ""}${Math.round(p)}%</span>`; }, z => z.solito_adesso ? pct(z.adesso?.missioni, z.solito_adesso.med) : -999],
-    ["rosso","Rossi", z => fmt(z.adesso?.rosso), z => z.adesso?.rosso ?? -1],
-    ["msb","MSB", z => fmt(z.adesso?.msb), z => z.adesso?.msb ?? -1],
-    ["serv","In servizio", z => z.msb_servizio ? `<span title="MSB delle postazioni attive a quest'ora (${z.msb_servizio_fonte || ""})">${fmt(z.msb_servizio)}${z.msb_servizio_fonte && z.msb_servizio_fonte.startsWith("AREU 2024") ? "*" : ""}</span>` : "–", z => z.msb_servizio ?? -1],
-    ["occ","Occupati", z => { const o = z.msb_servizio ? Math.round((z.adesso?.msb || 0) / z.msb_servizio * 100) : null; return o == null ? "–" : `<span class="pill ${o >= 100 ? "up" : o >= 85 ? "hi" : "flat"}">${o}%</span>`; }, z => z.msb_servizio ? (z.adesso?.msb || 0) / z.msb_servizio : -1],
-    ["msi","MSA1", z => fmt(z.adesso?.msi), z => z.adesso?.msi ?? -1],
-    ["msa","MSA2", z => fmt(z.adesso?.msa), z => z.adesso?.msa ?? -1],
-    ["eli","ELI", z => z.adesso?.elisoccorso ? `<b style="color:var(--orange)">${z.adesso.elisoccorso}</b>` : "0", z => z.adesso?.elisoccorso ?? -1],
-    ["r1","Invii/ora", z => fmt(z.ritmo?.arrivi_1h), z => z.ritmo?.arrivi_1h ?? -1],
-    ["dur","Durata", z => z.ritmo?.durata_min ? `~${z.ritmo.durata_min}′` : "–", z => z.ritmo?.durata_min ?? -1],
-    ["oggi","Oggi", z => fmt(z.oggi?.missioni), z => z.oggi?.missioni ?? -1],
-    ["vsieri","vs ieri", z => { const p = z.ieri_stessa_ora ? pct(z.oggi?.missioni, z.ieri_stessa_ora.missioni) : null; return p == null ? "–" : `<span class="pill ${devClass(p)}">${p >= 0 ? "+" : ""}${Math.round(p)}%</span>`; }, z => z.ieri_stessa_ora ? pct(z.oggi?.missioni, z.ieri_stessa_ora.missioni) : -999],
-    ["agg","Ultima uscita", z => z.agg_adesso || "–", z => -(z.fermo_da_min ?? 0)],
+    ["aat","Zona", z => NICE(z.aat), z => z.aat, "", false],
+    ["mezzi","Mezzi", z => fmt(z.adesso?.missioni), z => z.adesso?.missioni ?? -1, "Adesso", false],
+    ["dev","Δ solito", z => { const p = dev(z); return p == null ? "–" : `<span class="pill ${devClass(p)}" title="solito ${fmt(z.solito_adesso.med)}">${signed(p)}</span>`; }, z => dev(z) ?? -999, "Adesso", false],
+    ["max","vs max 7g", z => { const v = q(z); return v == null ? "–" : `<span class="hbar"><i><b class="${v >= .9 ? "hi" : ""}" style="width:${Math.round(Math.min(1, v)*100)}%"></b></i>${Math.round(v*100)}%</span>`; }, z => q(z) ?? -1, "Adesso", true],
+    ["sp","Ultime 6 ore", z => sparkline(z.aat === "LOMBARDIA" ? (S.ser?.regione?.missioni || []) : (S.ser?.zone?.[z.aat] || []), "--data", 72, "tsp", 72, 18), z => 0, "Adesso", true],
+    ["rosso","Rossi", z => fmt(z.adesso?.rosso), z => z.adesso?.rosso ?? -1, "Adesso", false],
+    ["msb","MSB", z => fmt(z.adesso?.msb), z => z.adesso?.msb ?? -1, "Flotta", true],
+    ["msi","MSA1", z => fmt(z.adesso?.msi), z => z.adesso?.msi ?? -1, "Flotta", true],
+    ["msa","MSA2", z => fmt(z.adesso?.msa), z => z.adesso?.msa ?? -1, "Flotta", true],
+    ["eli","ELI", z => z.adesso?.elisoccorso ? `<b style="color:var(--v-eli)">${z.adesso.elisoccorso}</b>` : "0", z => z.adesso?.elisoccorso ?? -1, "Flotta", true],
+    ["r1","Uscite/ora", z => fmt(z.ritmo?.arrivi_1h), z => z.ritmo?.arrivi_1h ?? -1, "Ritmo", true],
+    ["dur","≈ Durata", z => z.ritmo?.durata_min ? `${z.ritmo.durata_min}′` : "–", z => z.ritmo?.durata_min ?? -1, "Ritmo", true],
+    ["oggi","Uscite", z => fmt(z.oggi?.missioni), z => z.oggi?.missioni ?? -1, "Oggi", false],
+    ["vsieri","vs ieri", z => { const p = z.ieri_stessa_ora ? pct(z.oggi?.missioni, z.ieri_stessa_ora.missioni) : null; return p == null ? "–" : `<span class="pill ${devClass(p)}">${signed(p)}</span>`; }, z => z.ieri_stessa_ora ? pct(z.oggi?.missioni, z.ieri_stessa_ora.missioni) : -999, "Oggi", false],
+    ["proj","≈ Fine giornata", z => { const p = proiezione(z); return p ? fmt(p.v) : "–"; }, z => proiezione(z)?.v ?? -1, "Oggi", true],
   ];
+  if(staleOk()) cols.push(["agg","Ultima uscita", z => z.agg_adesso ? (z.fermo_da_min >= 30 ? `<span class="alert">${z.agg_adesso}</span>` : z.agg_adesso) : "–", z => -(z.fermo_da_min ?? 0), "Oggi", true]);
   const [sk, sd] = S.sort, sc = cols.find(c => c[0] === sk) || cols[1];
   const rows = S.L.zone.slice().sort((a, b) => { const x = sc[3](a), y = sc[3](b); return (x > y ? 1 : x < y ? -1 : 0) * sd; });
   const R = S.L.regione;
-  const servTot = S.L.zone.reduce((a, z) => a + (z.msb_servizio || 0), 0);
-  const regRow = { aat: "LOMBARDIA", msb_servizio: servTot || null, adesso: R.adesso, solito_adesso: R.solito_adesso, ritmo: R.ritmo, oggi: R.oggi, ieri_stessa_ora: R.ieri_stessa_ora, agg_adesso: hhmm(S.L.snapshot), fermo_da_min: 0 };
-  $("table").innerHTML = `<table><thead><tr>${cols.map(c => `<th data-k="${c[0]}">${c[1]}${c[0] === sk ? (sd > 0 ? " ↑" : " ↓") : ""}</th>`).join("")}</tr></thead><tbody>${
-    rows.map(z => `<tr data-a="${z.aat}" class="${S.focus === z.aat ? "sel" : ""}">${cols.map(c => `<td>${c[2](z)}</td>`).join("")}</tr>`).join("")
-  }<tr data-a="LOMBARDIA" class="${S.focus === "LOMBARDIA" ? "sel" : ""}" style="font-weight:700">${cols.map(c => `<td style="border-top:1px solid var(--line)">${c[2](regRow)}</td>`).join("")}</tr></tbody></table>`;
-  $("table").querySelectorAll("th").forEach(th => th.onclick = () => { const k = th.dataset.k; S.sort = [k, S.sort[0] === k ? -S.sort[1] : (k === "aat" ? 1 : -1)]; renderTable(); });
-  $("table").querySelectorAll("tbody tr").forEach(tr => tr.onclick = () => { S.focus = tr.dataset.a; renderAll(); window.scrollTo({top: 0, behavior: "smooth"}); });
+  const regRow = Object.assign({}, R, { aat: "LOMBARDIA", agg_adesso: hhmm(S.L.snapshot), fermo_da_min: 0 });
+  // riga dei gruppi
+  const groups = []; cols.forEach((c, i) => { const g = groups[groups.length - 1]; if(g && g.name === c[4]) g.n++, g.hm = g.hm && c[5]; else groups.push({name: c[4], n: 1, hm: c[5], first: i}); });
+  const gs = new Set(groups.filter(g => g.first > 0).map(g => g.first));
+  const cls = (c, i) => [c[5] ? "hm" : "", gs.has(i) ? "gs" : ""].filter(Boolean).join(" ");
+  // larghezza del gruppo visibile su telefono: si conta solo cosa resta
+  const grpRow = `<tr class="grp">${groups.map(g => {
+    const vis = cols.slice(g.first, g.first + g.n).filter(c => !c[5]).length;
+    return `<th colspan="${g.n}" class="${g.first ? "g" : ""}" data-colspan-mobile="${vis}">${g.name}</th>`; }).join("")}</tr>`;
+  $("table").innerHTML = `<table><thead>${grpRow}<tr>${cols.map((c, i) => `<th data-k="${c[0]}" class="${cls(c, i)}">${c[1]}${c[0] === sk ? (sd > 0 ? " ↑" : " ↓") : ""}</th>`).join("")}</tr></thead><tbody>${
+    rows.map(z => `<tr data-a="${z.aat}" class="${S.focus === z.aat ? "sel" : ""}">${cols.map((c, i) => `<td class="${cls(c, i)}">${c[2](z)}</td>`).join("")}</tr>`).join("")
+  }<tr data-a="LOMBARDIA" class="${S.focus === "LOMBARDIA" ? "sel" : ""}" style="font-weight:700">${cols.map((c, i) => `<td class="${cls(c, i)}" style="border-top:1px solid var(--line)">${c[2](regRow)}</td>`).join("")}</tr></tbody></table>`;
+  // su telefono il colspan dei gruppi segue le colonne visibili
+  const narrow = matchMedia("(max-width:700px)").matches;
+  $("table").querySelectorAll("tr.grp th").forEach(th => { const v = +th.dataset.colspanMobile; if(narrow){ if(v) th.colSpan = v; else th.style.display = "none"; } });
+  $("table").querySelectorAll("th[data-k]").forEach(th => th.onclick = () => { const k = th.dataset.k; if(k === "sp") return; S.sort = [k, S.sort[0] === k ? -S.sort[1] : (k === "aat" ? 1 : -1)]; renderTable(); });
+  $("table").querySelectorAll("tbody tr").forEach(tr => tr.onclick = () => goZone(tr.dataset.a));
 }
 
 // ======================================================== avvio
@@ -1062,6 +1205,14 @@ function tick(){
 }
 function measureTop(){ document.documentElement.style.setProperty("--topH", $("top").offsetHeight + "px"); }
 let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { measureTop(); renderAll(); }, 150); });
+// su telefono la barra delle zone si nasconde scorrendo verso il basso e torna scorrendo verso l'alto
+let lastY = scrollY;
+addEventListener("scroll", () => {
+  const y = scrollY, nav = $("zonebarNav");
+  if(innerWidth > 640){ nav.classList.remove("hide"); lastY = y; return; }
+  if(y > lastY + 6 && y > 160) nav.classList.add("hide"); else if(y < lastY - 6) nav.classList.remove("hide");
+  lastY = y;
+}, {passive: true});
 const h = location.hash.slice(1).toUpperCase(); if(h) S.focus = h;
 ["trend", "hourly", "schOre", "heat"].forEach(id => $(id).classList.add("pinnable"));
 measureTop(); tick(); setInterval(tick, 1000);
