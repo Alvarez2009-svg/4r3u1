@@ -57,10 +57,14 @@ NUM_FIELDS = [
     "guardia_medica", "da_richiamare", "altro", "soccorso_alpino", "soccorso_acqua",
 ] + MOTIVI
 CSV_HEADER = ["snapshot", "api_updated"] + TEXT_FIELDS + NUM_FIELDS
+# Nei calcoli "motivo_altro" non si usa: in "oggi" AREU lo pubblica identico ad "altri_motivi" (uguali nel 100%
+# delle righe, 8/11-3/12) e in "in corso" vale sempre 0; le schede sono la somma degli altri 15 motivi (100%).
+# Resta in MOTIVI solo per salvare la colonna nei CSV.
+MOTIVI_CONTO = [m for m in MOTIVI if m != "motivo_altro"]
 
 SERVIZI = ["soccorso_secondario", "trasporto_organi", "soccorso_alpino"]   # in corso: servizi attivi per zona
 ADESSO_KEYS = ["missioni", "totale_missioni", "rosso", "giallo", "verde", "bianco",
-               "msb", "msa", "msi", "elisoccorso", "mezzi_altro"] + MOTIVI + SERVIZI
+               "msb", "msa", "msi", "elisoccorso", "mezzi_altro"] + MOTIVI_CONTO + SERVIZI
 OGGI_KEYS = ADESSO_KEYS[:-len(SERVIZI)] + ["soccorso_alpino"]
 # MSB delle postazioni AREU per zona (presentazione AREU, Forum Risk Management 2025; dal 2026 le postazioni
 # sono di piu'): solo come riferimento. I mezzi sono contati nella zona dell'evento, quindi possono superarle.
@@ -563,10 +567,45 @@ def stale_minutes(agg: str, now: datetime):
     return max(0, round((now - t).total_seconds() / 60))
 
 
+GUASTO_MIN_CALO = 3      # mezzi del giorno che spariscono in una lettura e tornano alla successiva: guasto AREU
+
+
+def ripara_guasti(ogg: dict, inc: dict) -> int:
+    """Letture guaste: per una o due letture AREU pubblica i mezzi del giorno molto piu' bassi (e "in corso" quasi
+    vuoto), poi tornano al livello di prima. Esempio: 23/11 14:30, centrale Alpi, -156 mezzi in 3 zone; al ritorno
+    il programma contava +75 MSB a Brescia e +54 a Bergamo come partenze (250 rinforzi quel giorno invece di ~75).
+    Una lettura guasta viene sostituita, per quella zona, con la lettura precedente: le variazioni vere finiscono
+    tutte nel confronto con la lettura successiva. Restituisce il numero di letture riparate."""
+    ts = sorted(ogg)
+    riparate = 0
+    zone = {a for snap in ogg.values() for a in snap}
+    for a in zone:
+        seq = [t for t in ts if (ogg[t].get(a) or {}).get("missioni") is not None]
+        i = 1
+        while i < len(seq) - 1:
+            p, c = ogg[seq[i - 1]][a], ogg[seq[i]][a]
+            if p.get("day") and c.get("day") == p.get("day") and c["missioni"] <= p["missioni"] - GUASTO_MIN_CALO:
+                # torna al livello di prima entro due letture?
+                for j in (i + 1, i + 2):
+                    if j < len(seq):
+                        n_ = ogg[seq[j]][a]
+                        if n_.get("day") == p.get("day") and n_["missioni"] >= p["missioni"]:
+                            for k_ in range(i, j):
+                                ogg[seq[k_]][a] = dict(p)
+                                if seq[i - 1] in inc and a in inc[seq[i - 1]] and seq[k_] in inc:
+                                    inc[seq[k_]][a] = dict(inc[seq[i - 1]][a])
+                                riparate += 1
+                            i = j
+                            break
+            i += 1
+    return riparate
+
+
 def build(now: datetime, finals: dict) -> dict:
     since = now - timedelta(days=BASELINE_DAYS + 1)
     inc = load("in_corso", since, ADESSO_KEYS)
     ogg = load("oggi", since, OGGI_KEYS)
+    ripara_guasti(ogg, inc)
     # una zona senza interventi in corso non compare nei dati "in corso" (mai una riga con 0): e' uno zero
     for t, snap in inc.items():
         for a_, o_ in (ogg.get(t) or {}).items():
@@ -843,7 +882,7 @@ def build(now: datetime, finals: dict) -> dict:
         f = {"o0": o0, "o1": o1, "i0": i0, "i1": i1, "stesso": stesso,
              "de": dd("totale_missioni"), "dm": dd("missioni"),
              "tipi": {k: dd(k) for k in TIPI_MEZZO}, "cod": {c: dd(c) for c, _, _ in COLORI},
-             "mot": {k: dd(k) for k in MOTIVI + ["soccorso_alpino"]}}
+             "mot": {k: dd(k) for k in MOTIVI_CONTO + ["soccorso_alpino"]}}
         if f["de"] is None or f["dm"] is None or any(v is None for v in f["tipi"].values()):
             return None
         # letture coerenti: "in corso" non deve essere piu' avanti di "oggi" (verificato: con questa regola i mezzi
@@ -906,8 +945,8 @@ def build(now: datetime, finals: dict) -> dict:
             de_c, dB = max(de, 0), max(tp["msb"], 0)
             adv = sum(max(tp[k], 0) for k in ("msi", "msa", "elisoccorso"))
             ore[(a, day)][h][0] += de_c
-            pos = {k: v for k, v in mot.items() if k in MOTIVI and v and v > 0}
-            neg = {k: -v for k, v in mot.items() if k in MOTIVI and v and v < 0}
+            pos = {k: v for k, v in mot.items() if k in MOTIVI_CONTO and v and v > 0}
+            neg = {k: -v for k, v in mot.items() if k in MOTIVI_CONTO and v and v < 0}
             # se AREU toglie schede, i motivi che scendono sono quelli delle schede tolte, non riclassificazioni
             tolte_mot = {}
             if de < 0:
@@ -974,10 +1013,10 @@ def build(now: datetime, finals: dict) -> dict:
             # nuove di un motivo che non entrano in corso restano senza mezzo; un motivo che sale in corso piu' delle
             # sue schede nuove e' la copertura di una scheda vecchia di quel motivo. Verificato: il motivo coperto e'
             # quello di una scheda in attesa nell'85% dei casi (a caso 57%).
-            d_mot = {k: (i1.get(k) or 0) - (i0.get(k) or 0) for k in MOTIVI} if pulito else {}
+            d_mot = {k: (i1.get(k) or 0) - (i0.get(k) or 0) for k in MOTIVI_CONTO} if pulito else {}
             per_motivo = bool(d_mot) and all(v >= 0 for v in d_mot.values())
-            mot_scoperti = {k: max(0, (pos.get(k) or 0) - d_mot[k]) for k in MOTIVI} if per_motivo else {}
-            mot_tardivi = {k: max(0, d_mot[k] - (pos.get(k) or 0)) for k in MOTIVI} if per_motivo else {}
+            mot_scoperti = {k: max(0, (pos.get(k) or 0) - d_mot[k]) for k in MOTIVI_CONTO} if per_motivo else {}
+            mot_tardivi = {k: max(0, d_mot[k] - (pos.get(k) or 0)) for k in MOTIVI_CONTO} if per_motivo else {}
             mot_scoperti = {k: v for k, v in mot_scoperti.items() if v}
             mot_tardivi = {k: v for k, v in mot_tardivi.items() if v}
             inc_rec[a] = [x for x in inc_rec[a] if t1 - x[0] <= timedelta(minutes=SCADENZA_MIN + 30)]
@@ -1110,7 +1149,7 @@ def build(now: datetime, finals: dict) -> dict:
                     saldo[a].append({"t": t1, "e": u["e"], "day": u["day"], "h": u["h"], "mot": u.get("mot"),
                                      "tipo": "avz", "nome": SIGLE[t_][0], "col": c_})
                     conti[(a, u["day"])]["coperte_dopo"] += 1
-                    esito(u, f"{SIGLE[t_][0]} partito {quando(u, t1)}, poi in attesa dell'MSB")
+                    esito(u, f"{SIGLE[t_][0]} partito {quando(u, t1)}, intervento aperto senza MSB")
                     avz_copre += 1; s_ -= 1
                 while s_ > 0 and rinf > 0:                       # il "rinforzo" ha aperto un intervento nuovo
                     rinf -= 1; s_ -= 1
@@ -1161,7 +1200,7 @@ def build(now: datetime, finals: dict) -> dict:
                 nomi = ", ".join(f"{n_} {nome}" + (f" [{c_}]" if c_ else "") for (nome, c_), n_ in grp.items())
                 if len(grp) == 1 and n_avz == 1:
                     nomi = nomi[2:]
-                sch_txt.append(f"{plur(n_avz, 'scheda', 'schede')} con solo {nomi} per ora: in attesa dell'MSB")
+                sch_txt.append(f"{plur(n_avz, 'scheda', 'schede')} con solo {nomi} per ora, senza MSB")
             if avz_su_attivo:
                 sch_txt.append(f"{plur(avz_su_attivo, 'mezzo avanzato', 'mezzi avanzati')} su un intervento già aperto "
                                f"(gli interventi in corso non salgono)")
@@ -1188,7 +1227,7 @@ def build(now: datetime, finals: dict) -> dict:
                                f"{'a' if coperte == 1 else 'e'} senza mezzo")
             if avz_copre:
                 sch_txt.append(f"{plur(avz_copre, 'scheda', 'schede')} in attesa copert{'a' if avz_copre == 1 else 'e'} "
-                               f"da un mezzo avanzato (intervento aperto, MSB atteso)")
+                               f"da un mezzo avanzato (intervento aperto senza MSB)")
             if tardive:
                 sch_txt.append(f"{tardive} MSB per {'una scheda data' if tardive == 1 else 'schede date'} per chius"
                                f"{'a' if tardive == 1 else 'e'}: coperta dopo oltre {SCADENZA_MIN} minuti")
