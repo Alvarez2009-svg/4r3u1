@@ -746,7 +746,11 @@ function renderFleet(){
   if(f.carico_alto) x.push(`<span class="alert">⚠ <span class="est" title="Stima: MSB in missione oltre il 90° percentile della zona negli ultimi 7 giorni">carico alto per la zona</span>: attese più probabili</span>`);
   const serv = [["soccorso_secondario", "trasporto secondario", "trasporti secondari"], ["trasporto_organi", "trasporto organi", "trasporti organi"], ["soccorso_alpino", "intervento del Soccorso Alpino", "interventi del Soccorso Alpino"]]
     .filter(([k]) => a[k] > 0).map(([k, s1, s2]) => `${fmt(a[k])} ${a[k] === 1 ? s1 : s2}`);
-  if(serv.length) x.push(`servizi in corso: ${serv.join(", ")}`);
+  // secondari e trasporti organi non sono tra i mezzi in missione (storico: su 192 secondari entrati senza mezzi partiti,
+  // i mezzi in corso salgono 1 volta); il Soccorso Alpino invece accompagna interventi i cui mezzi sono contati
+  const servFuori = serv.filter(s => !s.includes("Soccorso Alpino")), servAlp = serv.filter(s => s.includes("Soccorso Alpino"));
+  if(servFuori.length) x.push(`servizi in corso (non compresi nei mezzi in missione): ${servFuori.join(", ")}`);
+  if(servAlp.length) x.push(`${servAlp.join(", ")} in corso (i mezzi 118 sono compresi)`);
   $("fleetX").innerHTML = x.join("<br>");
 }
 
