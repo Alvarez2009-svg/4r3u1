@@ -195,6 +195,16 @@ details.more[open]>summary::before{content:"▾ ";}
 .seg button{background:transparent;border:0;padding:5px 10px;font-size:12px;color:var(--text-2);cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--panel-3);color:var(--text);font-weight:600}
 .empty-note{color:var(--muted);font-size:13px;padding:14px 0}
+/* sicurezza degli esiti: piu' e' piena la pallina, piu' e' sicuro */
+.sic{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;padding:0 7px;font-size:11px;line-height:1.7;color:var(--text-2);white-space:nowrap;cursor:help}
+.sic i{width:7px;height:7px;border-radius:50%;border:1.5px solid var(--text-2);flex:none}
+.sic.c1 i{background:var(--text-2)} .sic.c2 i{background:linear-gradient(90deg,var(--text-2) 50%,transparent 50%)}
+.sic.c3{border-style:dashed} .sic.c4{border-style:dashed;color:var(--muted)} .sic.c4 i{border-style:dotted;border-color:var(--muted)}
+.coda-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:4px 0 18px}
+@media (max-width:1100px){.coda-g{grid-template-columns:1fr}}
+.coda-r{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:4px 10px;align-items:baseline;padding:6px 0;border-top:1px solid var(--line);font-size:12.5px}
+.coda-r .m{font:650 13px/1.3 var(--mono);color:var(--text)} .coda-r .d{color:var(--text-2);min-width:0}
+.coda-r .d b{color:var(--text);font-weight:600} .coda-r.no .m,.coda-r.no .d b{color:var(--text-2)}
 .sch-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:20px;align-items:start}
 @media (max-width:1100px){.sch-grid{grid-template-columns:1fr}}
 .sch-tab table{min-width:0}
@@ -347,13 +357,14 @@ details.calc p{margin:6px 0}
         <div class="ph"><span class="when">Dalle 00:00</span><h3>Schede e centrale</h3>
           <span class="help">Ogni chiamata di soccorso apre una scheda: ecco come sono finite quelle di oggi.</span></div>
         <div id="schKv"></div>
+        <div id="codaBox"></div>
         <div class="sch-grid">
           <div><div class="chart" id="schOre"></div><div class="readout" id="schRead"></div></div>
           <div class="tbl-wrap sch-tab" id="schTab"></div>
         </div>
         <details class="calc"><summary>Come si calcola</summary>
-          <p>La centrale apre una scheda per ogni chiamata di soccorso; il mezzo viene contato solo quando parte. Una scheda senza mezzo non compare fra gli interventi in corso: la si vede solo come differenza tra schede nuove e mezzi partiti. Se entro 30 minuti parte un MSB in più la scheda ha avuto il "mezzo dopo", altrimenti si stima chiusa senza invio (risolta al telefono, rifiuto, annullo, chiamata doppia).</p>
-          <p>Senza invio è una stima: sbaglia circa 1 volta su 10, perché alcune schede vengono coperte più tardi. Comprende le chiamate doppie per lo stesso incidente. Quando le letture lo permettono (nessun mezzo rientrato) ogni conteggio è verificato con gli interventi in corso e, se serve, corretto.</p>
+          <p>La centrale apre una scheda per ogni chiamata di soccorso; il mezzo viene contato solo quando parte. Una scheda senza mezzo non compare fra gli interventi in corso: la si vede solo come differenza tra schede nuove e mezzi partiti. Per sapere quale scheda ha avuto il mezzo si usano due prove. L'orario: AREU pubblica l'ora della chiamata più recente tra gli interventi con un mezzo; se è precedente a quella della scheda, la scheda non ha un mezzo; se è la sua, ce l'ha. Il motivo: se nessun intervento in corso ha il motivo della scheda, la scheda non ha un mezzo.</p>
+          <p>Quando mancano tutte e due, il mezzo in più va alla scheda in attesa più recente e l'esito è segnato come probabile o incerto, secondo quante volte è risultato giusto sullo storico. Dopo 30 minuti senza un mezzo riconosciuto la scheda esce dalla coda; se poi l'orario la mostra aperta, l'esito viene corretto. Quante schede non hanno mai avuto un mezzo si stima con due conti indipendenti, perciò si mostra un intervallo: il contatore della coda e le schede meno gli interventi ricavati dai mezzi partiti.</p>
           <p>In tabella: "Senza mezzo" sono le schede che adesso non hanno nessun mezzo, in attesa oppure già chiuse al telefono (nei primi 30 minuti non si distinguono), con l'età possibile in minuti; a Milano l'età non è mostrata perché con tante schede a ogni lettura l'abbinamento è troppo incerto. "+N av." = schede con solo un mezzo avanzato sul posto e nessun MSB (di solito l'MSB non arriva: l'avanzato gestisce l'intervento). Le zone con molte schede a ogni lettura hanno stime meno precise (±1–2 schede).</p>
         </details>
       </section>
@@ -513,8 +524,8 @@ async function getJSON(n){
 }
 async function load(){
   try{
-    const [L, ser, arr, feed, base] = await Promise.all(["latest.json","series.json","arrivi.json","feed.json","baseline.json"].map(getJSON));
-    Object.assign(S, {L, ser, arr, feed, base, loadedAt: Date.now()});
+    const [L, ser, arr, feed, base, coda] = await Promise.all([...["latest.json","series.json","arrivi.json","feed.json","baseline.json"].map(getJSON), getJSON("coda.json").catch(() => null)]);
+    Object.assign(S, {L, ser, arr, feed, base, coda, loadedAt: Date.now()});
     $("err").style.display = "none";
     renderAll();
   }catch(e){
@@ -807,6 +818,18 @@ function renderTiles(){
 
 // ======================================================== registro eventi
 const tok = s => esc(s).replace(/\[(rosso|giallo|verde|bianco)\]/g, (_, c) => `<i class="cd" style="background:var(--${c})"></i>${c}`);
+// quanto e' sicuro un esito: misurato sullo storico con la prova cieca (tests/prova_cieca.py)
+const SIC = {"certo": ["c1", "", "Provato dai dati: l'orario o il motivo degli interventi in corso corrispondono a questa scheda. Sullo storico giusto 99 volte su 100."],
+  "probabile": ["c2", "9 su 10", "Nessuna prova diretta. Sullo storico è giusto circa 9 volte su 10."],
+  "incerto": ["c3", "4 su 10", "Interventi più recenti hanno nascosto la scheda. Sullo storico è stata davvero chiusa senza invio circa 4 volte su 10; le altre ha avuto un mezzo che non si distingue."],
+  "non verificabile": ["c4", "", "A Milano quasi ogni lettura ha più schede insieme: si stima il totale, non la singola scheda."]};
+const sicBadge = (n, det) => SIC[n] ? `<span class="sic ${SIC[n][0]}" title="${esc(det || SIC[n][2])}"><i></i>${n}${SIC[n][1] ? ` · ${SIC[n][1]}` : ""}</span>` : "";
+function esitoHtml(t){
+  let m = t.match(/ \((certo|probabile|incerto|non verificabile)\)$/);
+  if(m) return tok(t.slice(0, m.index)) + " " + sicBadge(m[1]);
+  m = t.match(/ \(certo: ([^)]*)\)$/);
+  return m ? tok(t.slice(0, m.index)) + " " + sicBadge("certo", "Provato dai dati: " + m[1]) : tok(t);
+}
 const statoScheda = t => /coperta dopo oltre|copert[ae] da un mezzo/.test(t) ? "ok" : /chius|doppi|nessun MSB in|correzione/.test(t) ? "ko"
   : /senza mezzo per ora|in attesa|con solo/.test(t) ? "wt"
   : /lettura precedente|MSB per |in coppia|copert|hanno un mezzo/.test(t) ? "ok" : "";
@@ -826,7 +849,7 @@ function griglia(e){
   // sempre visibili: Nuove e Partiti; il resto si apre al tocco
   const extra = (chips ? riga("Schede", chips) : "")
     + (rientri ? riga("Rientri", tok(rientri)) : "")
-    + (esiti.length ? riga("Poi", tok(esiti.map(x => x.replace(/^\d+ schede?: /, "")).join(" · ")), " es") : "");
+    + (esiti.length ? riga("Poi", esiti.map(x => { const n = parseInt(x); return (n > 1 ? `${n} schede: ` : "") + esitoHtml(x.replace(/^\d+ schede?: /, "")); }).join("<br>"), " es") : "");
   return riga("Nuove", tok([nuove, motivi].filter(Boolean).join(" · ") || "–"))
     + riga("Partiti", tok(partiti))
     + (extra ? `<details class="more"><summary>dettaglio</summary>${extra}</details>` : "");
@@ -1040,8 +1063,41 @@ function renderMotivi(){
   wrap.querySelectorAll(".mh").forEach(r => { const d = data[+r.dataset.i]; r.addEventListener("pointerenter", () => $("motiviRead").innerHTML = read(d)); r.addEventListener("pointerdown", () => $("motiviRead").innerHTML = read(d)); });
 }
 
+// ======================================================== coda: chi aspetta adesso e chi ne e' uscito
+const MOT_BREVE = {medico_acuto: "malore", altri_motivi: "altro motivo", non_noto: "motivo non noto", soccorso_persona: "soccorso a persona"};
+// schede mai coperte: intervallo tra due conti indipendenti (contatore della coda e mezzi partiti)
+const senzaInt = b => b.senza_invio_max == null ? null : [b.senza_invio_min, b.senza_invio_max];
+const tra = (x, f = fmt) => f(x[0]) === f(x[1]) ? f(x[0]) : `${f(x[0])}–${f(x[1])}`;
+const motTxt = m => !m.length ? "motivo da chiarire" : m.map(k => MOT_BREVE[k] || k.replace(/_/g, " ")).join(" o ");
+function renderCoda(){
+  const box = $("codaBox"), b = F().schede, lomb = S.focus === "LOMBARDIA";
+  if(!b || !b.coda){ box.innerHTML = ""; return; }
+  const zona = r => lomb ? `<b>${NICE(r.aat)}</b> · ` : "";
+  const att = [...b.coda].sort((x, y) => (y.visibile - x.visibile) || y.min[1] - x.min[1]);
+  const riga = r => r.visibile
+    ? `<div class="coda-r"><span class="m">${r.min[1] ? r.min[1] + "′" : "ora"}</span><span class="d">${zona(r)}<b>${esc(motTxt(r.mot))}</b>${r.chiamata ? ` · chiamata delle ${r.chiamata}` : ""}</span><span class="d" title="Sullo storico, tra le schede ancora senza mezzo dopo questi minuti">${r.perc == null ? "di sicuro senza mezzo" : `un mezzo arriva ${r.perc} volte su 100`}</span></div>`
+    : `<div class="coda-r no"><span class="m">${r.min[1] ? r.min[1] + "′" : "ora"}</span><span class="d">${zona(r)}<b>${esc(motTxt(r.mot))}</b>${r.chiamata ? ` · chiamata delle ${r.chiamata}` : ""}</span><span class="d" title="Un intervento con una chiamata più recente la nasconde: può avere già un mezzo">non visibile</span></div>`;
+  const vis = att.filter(r => r.visibile).length;
+  const usc = (S.coda?.schede || []).filter(r => r.esito !== "attesa" && r.esito !== "tolta" && (lomb || r.aat === S.focus))
+    .map(r => ({...r, fine: r.esito === "senza" ? Date.parse(r.t) + 30 * 60000 : Date.parse(r.t) + r.min[1] * 60000}))
+    .sort((x, y) => y.fine - x.fine).slice(0, 8);
+  const col = c => c ? ` <i class="cd" style="background:var(--${c})"></i>${c}` : "";
+  const SG = {msb: "MSB", msi: "MSA1", msa: "MSA2", mezzi_altro: "altro mezzo"};
+  const uscita = r => {
+    const da = hhmm(r.t);
+    const txt = r.esito === "senza" ? `${r.sic === "probabile" ? "chiusa senza invio" : "nessun mezzo riconosciuto"}${r.min[0] ? ` · senza di sicuro per ${r.min[0]}′` : ""}`
+      : `${r.mezzo ? (SG[r.mezzo] || r.mezzo) + col(r.codice) : r.esito === "carico" ? "mezzo di un'altra zona" : "mezzo non identificabile"} · ${r.min[0] ? `dopo ${r.min[0]}–${r.min[1]}′` : `entro ${r.min[1]}′`}`;
+    return `<div class="coda-r"><span class="m">${da}</span><span class="d">${zona(r)}<b>${esc(motTxt(r.mot))}</b><br>${txt}</span><span>${sicBadge(r.sic)}</span></div>`;
+  };
+  box.innerHTML = `<div class="coda-g">
+    <div><p class="sub-k">In coda adesso: ${att.length ? `<b>${vis}</b> di sicuro senza mezzo${att.length > vis ? `, ${att.length - vis} non visibil${att.length - vis === 1 ? "e" : "i"}` : ""}` : "nessuna scheda"}</p>
+      ${att.slice(0, 10).map(riga).join("")}${att.length > 10 ? `<p class="sub-k" style="margin-top:8px">e altre ${att.length - 10}</p>` : ""}</div>
+    <div><p class="sub-k">Uscite dalla coda, le ultime</p>${usc.map(uscita).join("") || `<div class="empty-note">Nessuna nelle ultime 24 ore.</div>`}</div></div>`;
+}
+
 // ======================================================== schede e centrale
 function renderSchede(){
+  renderCoda();
   const f = F(), b = f.schede;
   if(!b){
     $("schKv").innerHTML = `<div class="empty-note">Il bilancio delle schede di oggi compare dopo le prime letture della giornata.</div>`;
@@ -1049,22 +1105,23 @@ function renderSchede(){
   }
   const p = (n, d) => d ? Math.round(n / d * 100) : null;
   const etaTxt = x => x.eta_min == null ? "" : x.eta_max < 10 ? "appena comparse" : (x.eta_max - x.eta_min < 5 ? `da ${x.eta_min} min` : `da ${x.eta_min}–${x.eta_max} min`);
-  const attesa = b.senza_mezzo || 0;
+  const attesa = b.senza_mezzo || 0, sz = b.sicurezza || {};
+  const alte = sz.senza_probabile || 0, si = senzaInt(b);
   const parti = [
     ["subito", "Mezzo subito", b.con_mezzo_subito, "var(--data)", "nella stessa lettura",
       "MSB o mezzo avanzato partito nella stessa lettura in cui compare la scheda (o in quella successiva, entro 6 minuti)."],
-    ["dopo", "Mezzo arrivato dopo", (b.coperte_dopo || 0) + (b.in_carico_altro || 0), "var(--data-soft)", "entro 30 minuti",
-      `MSB partito più tardi per una scheda rimasta senza mezzo: un MSB in più rispetto alle schede nuove della lettura.${b.in_carico_altro ? ` Comprende ${fmt(b.in_carico_altro)} interventi presi in carico senza un mezzo della zona.` : ""}`],
-    ["senza", "Chiuse senza invio", b.senza_invio, "var(--c-senza)", `stima${b.doppie ? ` · ${fmt(b.doppie)} chiamat${b.doppie === 1 ? "a doppia" : "e doppie"}` : ""}`,
-      `Nessun mezzo in 30 minuti: risolte al telefono, rifiuto, annullo o chiamata doppia.${b.doppie ? ` ${fmt(b.doppie)} sono chiamate doppie per lo stesso incidente (più schede, un solo intervento).` : ""} Sbaglia circa 1 volta su 10: alcune vengono coperte più tardi.`],
+    ["dopo", "Mezzo arrivato dopo", (b.coperte_dopo || 0) + (b.in_carico_altro || 0), "var(--data-soft)", "dopo la prima lettura",
+      `Mezzo partito più tardi per una scheda rimasta senza mezzo.${b.in_carico_altro ? ` Comprende ${fmt(b.in_carico_altro)} interventi presi in carico senza un mezzo della zona.` : ""}`],
+    ["senza", "Chiuse senza invio", b.senza_invio, "var(--c-senza)", si ? `contate ${fmt(b.senza_invio)}` : "solo contate, stima tra poco",
+      `Schede che non hanno mai avuto un mezzo: risolte al telefono, rifiuto, annullo o chiamata doppia.${b.doppie ? ` ${fmt(b.doppie)} sono probabili chiamate doppie per lo stesso incidente.` : ""} È un intervallo perché due conti indipendenti danno numeri diversi: le schede uscite dalla coda senza un mezzo riconosciuto (${fmt(b.senza_invio)}) e le schede meno gli interventi ricavati dai mezzi partiti. Con mezzo subito, dopo e senza mezzo adesso la somma torna usando le ${fmt(b.senza_invio)} contate. ${alte ? `${fmt(alte)} si individuano una per una con buona sicurezza; per` : "Per"} le altre si stima quante sono, non quali.`],
     ["attesa", "Senza mezzo adesso", attesa, "var(--alert)", attesa ? (etaTxt(b) || "in attesa o già chiuse") : "nessuna",
       `Schede che adesso non hanno ancora un MSB: in attesa oppure già chiuse al telefono (nei primi 30 minuti non si distinguono).${b.avanzato_attesa_msb ? ` Altre ${fmt(b.avanzato_attesa_msb)} hanno solo un mezzo avanzato sul posto e nessun MSB (contate fra quelle con un mezzo).` : ""}${b.annullate ? ` Oggi AREU ha tolto ${fmt(b.annullate)} schede senza mezzo (annullate o unite ad altre).` : ""}`],
   ];
   $("schKv").innerHTML = `<div class="kv">
     <div><div class="v">${fmt(b.schede)}</div><div class="l">schede aperte oggi</div></div>
-    ${parti.map(x => `<div><div class="v"${x[0] === "senza" ? ' style="color:var(--c-senza)"' : x[0] === "attesa" && x[2] ? ' style="color:var(--alert)"' : ""}>${x[0] === "senza" ? est(fmt(x[2] || 0), "Stima: nessun mezzo partito entro 30 minuti") : fmt(x[2] || 0)}</div>
+    ${parti.map(x => `<div><div class="v"${x[0] === "senza" ? ' style="color:var(--c-senza)"' : x[0] === "attesa" && x[2] ? ' style="color:var(--alert)"' : ""}>${x[0] === "senza" ? est(si ? tra(si) : fmt(x[2] || 0), "Stima: intervallo tra due conti indipendenti") : fmt(x[2] || 0)}</div>
       <div class="l">${x[1].toLowerCase()} <button class="info" data-k="${x[0]}" aria-expanded="false" aria-label="Spiegazione: ${x[1]}">i</button></div>
-      <div class="s">${p(x[2] || 0, b.schede) ?? "–"}% · ${x[4]}</div></div>`).join("")}</div>
+      <div class="s">${x[0] === "senza" && si && b.schede ? tra(si, n => p(n, b.schede)) : p(x[2] || 0, b.schede) ?? "–"}% · ${x[4]}</div></div>`).join("")}</div>
     <div class="sinfo" id="schInfo" hidden></div>
     <div class="sextra"><span><b>${fmt(b.rinforzi)}</b> MSB di rinforzo su interventi già attivi</span>
       <span><b>${fmt(b.msb_dopo_avanzato)}</b> MSB arrivati dopo un avanzato</span>
@@ -1097,7 +1154,7 @@ function renderSchede(){
     const ph = pinHour(todayKey());
     if(ph != null) s += `<rect x="${m.l + ph*bw}" y="${m.t}" width="${bw}" height="${ih}" rx="3" fill="var(--text)" fill-opacity=".07" stroke="var(--text)" stroke-width="1.5"/>`;
     for(let h = 0; h < 24; h++) s += `<rect class="sb" data-h="${h}" x="${m.l + h*bw}" y="${m.t}" width="${bw}" height="${ih}" fill="transparent"/>`;
-    wrap.innerHTML = s + `</svg><div class="legend"><span><i class="sw" style="background:var(--data)"></i>con mezzo (subito o dopo)</span><span><i class="sw" style="background:var(--c-senza)"></i>chiuse senza invio (stima)</span><span style="color:var(--muted)">ora in corso più chiara: parziale</span></div>`;
+    wrap.innerHTML = s + `</svg><div class="legend"><span><i class="sw" style="background:var(--data)"></i>con mezzo (subito o dopo)</span><span><i class="sw" style="background:var(--c-senza)"></i>chiuse senza invio (contate)</span><span style="color:var(--muted)">ora in corso più chiara: parziale</span></div>`;
     const read = h => { const r = rows[h]; return r ? `<span class="when2">ore ${pad(h)}–${pad((h+1)%24)}</span><span>Schede <b>${fmt(r.tot)}</b></span><span><i class="sw" style="background:var(--data)"></i>Con mezzo <b>${fmt(r.con)}</b></span><span><i class="sw" style="background:var(--c-senza)"></i>Senza invio <b>≈${fmt(r.senza)}</b>${r.tot ? ` (${Math.round(r.senza / r.tot * 100)}%)` : ""}</span>` : `<span class="when2">ore ${pad(h)}–${pad((h+1)%24)}</span><span>nessun dato</span>`; };
     const def = Math.max(0, cur - 1);
     const sDef = () => ph != null ? PIN_LAB + read(ph) : read(def);
@@ -1110,12 +1167,12 @@ function renderSchede(){
   const zs = S.L.zone.filter(z => z.schede).sort((a, c) => c.schede.schede - a.schede.schede);
   const R = S.L.regione.schede;
   const tr = (a, x, sel, bold) => `<tr data-a="${a}" class="${sel ? "sel" : ""}"${bold ? ' style="font-weight:700"' : ""}><td${bold ? ' style="border-top:1px solid var(--line)"' : ""}>${NICE(a)}</td>${[
-      fmt(x.schede), fmt(x.con_mezzo_subito), fmt((x.coperte_dopo || 0) + (x.in_carico_altro || 0)), fmt(x.senza_invio), x.schede ? `${Math.round(x.senza_invio / x.schede * 100)}%` : "–",
-      (x.senza_mezzo ? `<span style="color:var(--alert)">${fmt(x.senza_mezzo)}</span>${x.eta_min != null && !bold ? ` <span style="color:var(--muted)">${x.eta_max < 10 ? "nuove" : `${x.eta_min}–${x.eta_max}′`}</span>` : ""}` : "0")
+      fmt(x.schede), fmt(x.con_mezzo_subito), fmt((x.coperte_dopo || 0) + (x.in_carico_altro || 0)), senzaInt(x) ? tra(senzaInt(x)) : fmt(x.senza_invio), x.schede ? `${senzaInt(x) ? tra(senzaInt(x), n => Math.round(n / x.schede * 100)) : Math.round(x.senza_invio / x.schede * 100)}%` : "–",
+      (x.senza_mezzo ? `<span style="color:var(--alert)">${fmt(x.senza_mezzo)}</span>${x.eta_min != null && !bold ? ` <span style="color:var(--muted)">${x.eta_max < 10 ? "nuove" : x.eta_min === x.eta_max ? `${x.eta_max}′` : `${x.eta_min}–${x.eta_max}′`}</span>` : ""}` : "0")
         + (x.avanzato_attesa_msb ? ` <span style="color:var(--muted)" title="con solo mezzo avanzato, nessun MSB">+${x.avanzato_attesa_msb} av.</span>` : ""),
       fmt(x.rinforzi)
     ].map(v => `<td${bold ? ' style="border-top:1px solid var(--line)"' : ""}>${v}</td>`).join("")}</tr>`;
-  $("schTab").innerHTML = `<table><thead><tr><th>Zona</th><th>Schede</th><th title="Mezzo partito nella stessa lettura">Subito</th><th title="Mezzo arrivato entro 30 minuti">Dopo</th><th title="Stima: nessun mezzo in 30 minuti">≈ Senza invio</th><th>%</th><th title="Schede che adesso non hanno nessun mezzo">Senza mezzo</th><th title="MSB su interventi già attivi">Rinforzi</th></tr></thead><tbody>${
+  $("schTab").innerHTML = `<table><thead><tr><th>Zona</th><th>Schede</th><th title="Mezzo partito nella stessa lettura">Subito</th><th title="Mezzo arrivato entro 30 minuti">Dopo</th><th title="Intervallo stimato: schede che non hanno mai avuto un mezzo. In una zona sola, in un giorno, è largo">≈ Senza invio</th><th>%</th><th title="Schede che adesso non hanno nessun mezzo">Senza mezzo</th><th title="MSB su interventi già attivi">Rinforzi</th></tr></thead><tbody>${
     zs.map(z => tr(z.aat, z.schede, S.focus === z.aat)).join("") + (R ? tr("LOMBARDIA", R, S.focus === "LOMBARDIA", true) : "")}</tbody></table>`;
   $("schTab").querySelectorAll("tbody tr").forEach(r => r.onclick = () => goZone(r.dataset.a));
 }
