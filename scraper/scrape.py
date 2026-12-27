@@ -26,6 +26,7 @@ import argparse
 import bisect
 import csv
 import glob
+import http.client
 import json
 import os
 import statistics
@@ -139,18 +140,29 @@ GAP_MIN = 40          # oltre questo buco tra letture un'ora non e' calcolabile
 
 
 # ============================================================ lettura API
-def fetch(retries: int = 2) -> dict:
+TENTATIVI = 3           # letture dell'API prima di rinunciare
+ATTESA_RISPOSTA = 10    # secondi concessi a ogni tentativo
+PAUSA_TENTATIVI = 3     # secondi tra un tentativo e il successivo
+
+
+class AreuNonRisponde(Exception):
+    """L'API non ha dato una risposta leggibile in nessun tentativo: la lettura si salta."""
+
+
+def fetch() -> dict:
+    """Legge l'API. Nel caso peggiore ~36 secondi (prima 120): una lettura bloccata ritarda anche la successiva."""
     last = None
-    for attempt in range(retries + 1):
+    for tentativo in range(TENTATIVI):
+        if tentativo:
+            time.sleep(PAUSA_TENTATIVI)
         try:
             req = urllib.request.Request(API_URL, headers={"User-Agent": USER_AGENT,
                                                            "Accept": "application/json"})
-            with urllib.request.urlopen(req, timeout=30) as resp:
+            with urllib.request.urlopen(req, timeout=ATTESA_RISPOSTA) as resp:
                 return json.loads(resp.read().decode("utf-8"))
-        except Exception as e:  # noqa: BLE001
+        except (OSError, http.client.HTTPException, ValueError) as e:     # rete, HTTP, JSON non valido
             last = e
-            time.sleep(5 * (attempt + 1))
-    raise RuntimeError(f"Impossibile leggere l'API AREU: {last}")
+    raise AreuNonRisponde(f"{type(last).__name__}: {last}")
 
 
 def to_int(v):
@@ -216,15 +228,26 @@ def append_rows(kind: str, rows: list[dict], snap: datetime, api_updated: str) -
                        + ["" if r[k] is None else r[k] for k in NUM_FIELDS])
 
 
-def upsert_giornaliero(rows: list[dict]) -> dict:
-    """Aggiorna i totali per (giorno, zona) e restituisce {(giorno, zona): {campo: valore}}."""
-    path = os.path.join(DATA_DIR, "giornaliero.csv")
-    header = ["data", "aat", "soreu", "aggiornato_alle"] + NUM_FIELDS
-    table: dict[tuple, dict] = {}
+def leggi_giornaliero() -> dict:
+    path, table = os.path.join(DATA_DIR, "giornaliero.csv"), {}
     if os.path.exists(path):
         with open(path, newline="", encoding="utf-8") as f:
             for rec in csv.DictReader(f):
                 table[(rec["data"], rec["aat"])] = rec
+    return table
+
+
+def totali_giornalieri(table: dict) -> dict:
+    """{(giorno, zona): {campo: valore}}, piu' l'orario dell'ultima chiamata ("agg")."""
+    return {k: {**{f: to_int(v.get(f)) for f in OGGI_KEYS + ["soccorsi"]}, "agg": v.get("aggiornato_alle") or ""}
+            for k, v in table.items()}
+
+
+def upsert_giornaliero(rows: list[dict]) -> dict:
+    """Aggiorna i totali per (giorno, zona) e restituisce {(giorno, zona): {campo: valore}}."""
+    path = os.path.join(DATA_DIR, "giornaliero.csv")
+    header = ["data", "aat", "soreu", "aggiornato_alle"] + NUM_FIELDS
+    table = leggi_giornaliero()
     for r in rows:
         d = iso_day(r["day_data"])
         if not d or not r["aat"]:
@@ -238,7 +261,7 @@ def upsert_giornaliero(rows: list[dict]) -> dict:
         w.writeheader()
         for key in sorted(table):
             w.writerow(table[key])
-    return {k: {f: to_int(v.get(f)) for f in OGGI_KEYS} for k, v in table.items()}
+    return totali_giornalieri(table)
 
 
 def load(kind: str, since: datetime, keys: list[str]) -> dict[datetime, dict[str, dict]]:
@@ -489,6 +512,17 @@ PICCO_CONFERMA_MIN = 10   # un picco deve durare almeno 10' (2 letture a 5', 2 a
 RAFFICA_MIN = 10      # i codici rossi si sommano sugli ultimi 10' (una lettura a 10', due a 5')
 SCADENZA_MIN = 30     # scheda senza alcun mezzo da 30': probabilmente chiusa senza invio (stima)
 MOTIVI_DOPPIE = ("incidente_stradale", "evento_violento", "intossicazione", "infortunio")
+TUTTE_LE_SCHEDE = False   # per i test: build() restituisce anche ogni singola scheda ("_schede")
+PROVA_ORARIO = True   # usa l'orario del blocco "in corso" per dire quali schede hanno un mezzo e quali no
+MOTIVI_MISTI = True   # letture con schede di motivi diversi: ogni scheda tiene il suo motivo, l'orario resta un intervallo
+# Scheda aperta da un solo mezzo avanzato: un MSB la raggiunge nei 30' dopo il 19% delle volte se e' un MSA2 (n=135), il
+# 7% se e' un MSA1 (n=320; Sondrio 2%, Mantova 2%, Brescia 6%), contro il 4% di un intervento qualsiasi. L'MSA1 lavora da
+# solo: la sua scheda e' coperta e non aspetta niente. Le altre aspettano, ma dopo le schede senza nessun mezzo.
+AVANZATO_ASPETTA = ("MSA2", "elisoccorso")
+PIU_RECENTE = True    # senza prove, il mezzo in piu' va alla scheda in attesa piu' recente (prima: alla piu' vecchia)
+SMENTITA_MIN = 20     # un'assegnazione stimata si puo' smentire entro 20': solo l'1,7% degli interventi finisce prima
+NASCOSTA_MAX = 25     # nascosta per piu' di 25': l'intervento puo' essere gia' finito (2,6% entro 25', 10% a 35', 36% a 60')
+SEGUITA_MIN = 90      # dopo la scadenza una scheda con orario noto si segue ancora fino a 90' dalla prima lettura
 TRACCIA_MOTIVI = True   # ricostruzione per motivo delle schede in attesa (proposte A-B-C del 15/12)
 COMPLESSO_EXTRA = 2   # MSB in piu' delle schede nuove in ~20' (calibrato sui dati)
 
@@ -616,6 +650,54 @@ def minuti_da(hhmm, now: datetime):
 GUASTO_MIN_CALO = 3     # mezzi del giorno che spariscono in una lettura e tornano alla successiva: guasto AREU
 
 
+def completa_mezzanotte(ogg: dict) -> int:
+    """Dopo mezzanotte AREU lascia una zona senza data e con tutti i contatori a zero fino alla sua prima chiamata della
+    giornata (in una zona piccola anche per ore). Nel 93% di queste righe e' davvero uno zero: anche "in corso" non ha
+    chiamate dopo mezzanotte. Nel 7% (n=2.344) "oggi" e' solo in ritardo, di solito fino alle 00:10: le schede compaiono
+    alla prima riga piena, con i loro mezzi. In tutti e due i casi leggerla come zero del giorno nuovo non perde niente,
+    mentre saltarla fermava la coda. Restituisce il numero di righe completate."""
+    fatte, giorno = 0, {}
+    for t in sorted(ogg):
+        for a, d in ogg[t].items():
+            if d["day"]:
+                giorno[a] = d["day"]
+            elif giorno.get(a) and giorno[a] <= t.date().isoformat() \
+                    and not any(v for k, v in d.items() if k not in ("day", "agg", "soreu")):
+                d.update({k: 0 for k in d if k not in ("day", "agg", "soreu")})
+                d["day"] = t.date().isoformat()
+                fatte += 1
+    return fatte
+
+
+def chiudi_giornate(ogg: dict, inc: dict, finals: dict) -> int:
+    """Schede e mezzi tra l'ultima lettura e mezzanotte (~1,4 schede e ~2 mezzi per zona a notte) si vedono solo nei
+    totali di ieri: senza, un MSB partito alle 23:57 manca e la scheda che ha coperto sembra ancora in coda. Aggiunge una
+    lettura alle 23:59 con i totali finali; "in corso" e' quello della prima lettura dopo, se e' entro 8 minuti."""
+    ts, fatte = sorted(ogg), 0
+    for t0, t1 in zip(ts, ts[1:]):
+        g0, g1 = ({d["day"] for d in ogg[t].values() if d["day"]} for t in (t0, t1))
+        if not g0 or not g1 or max(g0) >= max(g1) or min(g1) <= max(g0):
+            continue
+        giorno = max(g0)
+        tm = max(t0 + timedelta(seconds=20), t0.replace(hour=23, minute=59)) if t0.date().isoformat() == giorno \
+            else t0 + timedelta(seconds=20)
+        if tm >= t1:
+            continue
+        # se AREU ha tolto schede negli ultimi minuti il totale finale e' piu' basso: resta l'ultima lettura
+        riga, prima = {a: dict(d) for a, d in ogg[t0].items()}, fatte
+        for a, d in ogg[t0].items():
+            f = finals.get((giorno, a)) or {}
+            if d["day"] == giorno and f.get("missioni") is not None \
+                    and f["missioni"] >= (d["missioni"] or 0) and f["totale_missioni"] >= (d["totale_missioni"] or 0):
+                riga[a] = {**d, **{k: f[k] for k in d if f.get(k) is not None}, "agg": f.get("agg") or d["agg"]}
+                fatte += 1
+        if fatte > prima:
+            ogg[tm] = riga
+            if t1 in inc and t1 - tm <= timedelta(minutes=8):
+                inc[tm] = {a: dict(x) for a, x in inc[t1].items() if a in riga}
+    return fatte
+
+
 def ripara_guasti(ogg: dict, inc: dict) -> int:
     """Letture guaste: per una o due letture AREU pubblica i mezzi del giorno molto piu' bassi (e "in corso" quasi
     vuoto), poi tornano al livello di prima. Esempio: 23/11 14:30, centrale Alpi, -156 mezzi in 3 zone; al ritorno
@@ -645,6 +727,132 @@ def ripara_guasti(ogg: dict, inc: dict) -> int:
                             break
             i += 1
     return riparate
+
+
+class Scheda(dict):
+    """Una scheda della coda. Due schede con gli stessi dati restano due schede: si confrontano per identita', non per
+    contenuto (altrimenti list.remove() puo' togliere quella sbagliata)."""
+    __slots__ = ()
+    __hash__ = object.__hash__
+
+    def __eq__(self, altro):
+        return self is altro
+
+    def __ne__(self, altro):
+        return self is not altro
+
+
+def ora_assoluta(hhmm: str, t: datetime):
+    """HH:MM di una chiamata -> data e ora (l'ultima volta che l'orologio ha segnato HH:MM prima della lettura t)."""
+    try:
+        h, m = map(int, (hhmm or "").split(":"))
+    except ValueError:
+        return None
+    x = t.replace(hour=h, minute=m, second=0, microsecond=0)
+    return x - timedelta(days=1) if x > t + timedelta(minutes=3) else x
+
+
+def stesso_minuto(x: datetime) -> tuple:
+    """Orario condiviso da due chiamate di letture diverse: vale per dire "senza mezzo", non per dire quale e' aperta."""
+    return x, x + timedelta(minutes=1)
+
+
+def orari_schede_nuove(o0: dict, o1: dict, t0: datetime, t1: datetime, de: int) -> list:
+    """Orario di chiamata delle de schede nuove: (primo minuto possibile, ultimo minuto possibile), None se ignoto.
+
+    "oggi".aggiornato_alle e' il minuto dell'ultima chiamata di soccorso. Se le schede nuove sono tante quante le
+    chiamate nuove, l'ultima scheda ha esattamente quel minuto; le altre stanno tra la chiamata precedente e quella."""
+    if de <= 0:
+        return []
+    a0, a1 = ora_assoluta(o0.get("agg"), t0), ora_assoluta(o1.get("agg"), t1)
+    s0, s1 = o0.get("soccorsi"), o1.get("soccorsi")
+    if a1 is None or s0 is None or s1 is None:
+        return [None] * de
+    if o0.get("day") != o1.get("day"):            # giorno nuovo: contatori ripartiti da zero a mezzanotte
+        s0, mezzanotte = 0, t1.replace(hour=0, minute=0, second=0, microsecond=0)
+        a0 = max(a0, mezzanotte - timedelta(minutes=1)) if a0 else mezzanotte - timedelta(minutes=1)
+    if a0 is None or a1 < a0 or s1 - s0 < de:
+        return [None] * de
+    if a1 == a0:         # chiamata nello stesso minuto dell'ultima gia' vista: l'orario puo' escludere, non riconoscere
+        return [stesso_minuto(a1)] * de
+    dopo = a0 + timedelta(minutes=1)
+    if s1 - s0 == de:
+        return [(dopo, a1)] * (de - 1) + [(a1, a1)]
+    if de == 1:          # piu' chiamate, una sola scheda: un intervento chiamato in quei minuti puo' essere solo il suo
+        return [(dopo, a1, "sola")]
+    return [(dopo, a1)] * de
+
+
+def orario_esatto(u: dict) -> bool:
+    """L'orario basta a riconoscere la scheda tra gli interventi in corso."""
+    return bool(u.get("tc")) and (u["tc"][0] == u["tc"][1] or len(u["tc"]) == 3)
+
+
+def prova_orario(tc, i1: dict | None, t1: datetime):
+    """La scheda con orario di chiamata tc ha un mezzo in missione alla lettura t1?
+
+    "in corso".aggiornato_alle e' il minuto della chiamata piu' recente tra gli interventi aperti, e un intervento e'
+    aperto solo se ha un mezzo. Se quel minuto viene prima della chiamata della scheda, la scheda non ha un mezzo
+    ("no"); se e' proprio il suo, ce l'ha ("si"); se e' dopo, un intervento piu' recente la nasconde (None)."""
+    if tc is None or i1 is None:
+        return None
+    x = ora_assoluta(i1.get("agg"), t1)
+    if x is None:
+        return "no" if i1.get("vuota") else None
+    if x < tc[0]:
+        return "no"
+    return "si" if x <= tc[1] and orario_esatto({"tc": tc}) else None
+
+
+# Quanto e' sicuro ogni esito: volte su 100 in cui e' giusto, misurate con la "prova cieca" (tests/prova_cieca.py) su
+# 6.900 schede fuori Milano, comprese le letture con piu' schede e quelle con la coda piena.
+SICUREZZA = {
+    "certo": ("certo", 99),             # prova dell'orario o del motivo
+    "assegnata": ("probabile", 90),     # mezzo in piu' abbinato alla scheda in attesa piu' recente
+    "senza_15": ("probabile", 90),      # certamente senza mezzo per almeno 15 minuti di seguito, mai riapparsa (160 su 174)
+    "senza_0": ("incerto", 40),         # nascosta prima, o scavalcata: piu' spesso ha avuto un mezzo che non si distingue
+    "milano": ("non verificabile", None),
+}
+# Quante schede non hanno mai avuto un mezzo? Due conti che non usano lo stesso segnale:
+#   - contatore: le schede uscite dalla coda senza un mezzo riconosciuto ("senza_invio");
+#   - mezzi: schede - mezzi partiti / mezzi per intervento in corso ("senza_invio_indip"). Vale se un intervento resta
+#     aperto quanto un suo mezzo; in realta' resta aperto il 4% in piu' (da -1% a +7%, fuori Milano), e il conto sale.
+# Si mostra l'intervallo tra il piu' basso dei due e il secondo corretto per la durata. L'orario da solo non basta a dare
+# il totale: riconosce solo l'ultima scheda di ogni lettura, e le altre restano senza mezzo tre volte piu' spesso.
+DURATA_INTERVENTO = 1.04
+# Scheda ancora certamente senza mezzo dopo x minuti dalla comparsa: probabilita' che un mezzo arrivi piu' tardi
+ARRIVO = [(0, 80), (5, 55), (10, 40), (15, 30), (20, 25), (25, 20), (30, 15), (45, 5), (60, 2)]
+
+
+def minuti_senza(u: dict) -> int:
+    """Per quanti minuti di seguito, dalla lettura in cui e' comparsa, la scheda e' stata certamente senza mezzo."""
+    return round((u["fino"] - u["t"]).total_seconds() / 60) if u.get("fino") else 0
+
+
+def classe_sicurezza(u: dict) -> str:
+    if u["stato"] in ("subito", "dopo", "carico"):
+        # dopo oltre 15' di attesa la prova del solo motivo e' giusta 45 volte su 54: resta una stima
+        tardi = u["stato"] == "dopo" and u["ass"] - u["t"] > timedelta(minutes=15)
+        if u.get("prova") == "orario" or (u.get("prova") == "motivo" and not tardi):
+            return "certo"
+        return "milano" if u["aat"] == "MILANO" else "assegnata"
+    if minuti_senza(u) >= 15 and not u.get("scavalcata"):
+        return "senza_15"
+    return "milano" if u["aat"] == "MILANO" else "senza_0"
+
+
+def intervallo_senza(schede: int, in_attesa: int, contate: int, aperti: float | None):
+    """(minimo, massimo) delle schede di oggi che non hanno mai avuto un mezzo; None finche' mancano i dati.
+    aperti = interventi aperti oggi secondo i mezzi partiti."""
+    if aperti is None:
+        return None, None
+    da_mezzi = schede - in_attesa - aperti
+    corretto = schede - in_attesa - aperti / DURATA_INTERVENTO
+    return max(0, round(min(contate, da_mezzi))), max(0, round(max(contate, corretto)))
+
+
+def prob_arrivo(minuti: float) -> int:
+    return [p for x, p in ARRIVO if x <= max(minuti, 0)][-1]
 
 
 def aperture_da_vincoli(f: dict):
@@ -680,6 +888,7 @@ def build(now: datetime, finals: dict) -> dict:
     since = now - timedelta(days=BASELINE_DAYS + 1)
     inc = load("in_corso", since, ADESSO_KEYS)
     ogg = load("oggi", since, OGGI_KEYS + ["soccorsi"])
+    completa_mezzanotte(ogg)
     ripara_guasti(ogg, inc)
     # una zona senza interventi in corso non compare nei dati "in corso" (mai una riga con 0): e' uno zero
     for t, snap in inc.items():
@@ -864,7 +1073,8 @@ def build(now: datetime, finals: dict) -> dict:
     f_since = last - timedelta(hours=FEED_HOURS)
     midnight_today = datetime(today.year, today.month, today.day, tzinfo=TZ)
     start = min(f_since, midnight_today) - timedelta(minutes=SCADENZA_MIN + 30)
-    tsf = [t for t in C.ts if t >= start]
+    chiudi_giornate(ogg, inc, finals)
+    tsf = [t for t in sorted(set(inc) | set(ogg)) if t >= start]
     feed = []
     surge_on: dict[str, bool] = {}
     surge_prev: dict[str, datetime] = {}     # da quando la zona e' sopra il solito
@@ -916,7 +1126,10 @@ def build(now: datetime, finals: dict) -> dict:
     # Il saldo:
     #   - sale con le schede nuove che nella stessa lettura non ricevono nessun mezzo (MSB, oppure MSA1/MSA2,
     #     elisoccorso o altro mezzo partiti da soli per loro);
-    #   - scende quando parte un MSB "in piu'" (piu' MSB che schede nuove): copertura della scheda piu' vecchia;
+    #   - scende quando parte un MSB "in piu'" (piu' MSB che schede nuove). A quale scheda? Prima a quella che
+    #     l'orario o il motivo degli interventi in corso mostrano aperta; mai a quelle che mostrano senza mezzo;
+    #     senza prove alla piu' recente (a ogni lettura riceve un mezzo 58% delle schede appena comparse, 5% di
+    #     quelle in attesa da oltre 15 minuti);
     #   - una scheda senza mezzo da oltre 30' esce come "probabilmente chiusa senza invio" (stima: oltre 30'
     #     gli MSB in piu' arrivano quasi solo per coincidenza; verificato sui dati e su simulazione).
     # Un MSB in piu' con il saldo a zero e' un rinforzo su un intervento gia' attivo.
@@ -933,6 +1146,8 @@ def build(now: datetime, finals: dict) -> dict:
     scad_rec: dict[str, list] = defaultdict(list)
     anticipo: dict[str, bool] = {}                  # "in corso" aggiornato prima di "oggi" nella lettura precedente
     ult_msb_nuovo: dict[str, datetime] = {}         # ultima lettura con un MSB per una scheda nuova (proposta 6)
+    tutte: list = []                                # una voce per scheda, con esito e prova (coda.json)
+    stimate: dict[str, list] = defaultdict(list)    # assegnazioni stimate da poco: si possono ancora smentire
     NON_COMPARSA_MIN = 10   # proposta 4: la scheda nuova con MSB deve comparire tra gli interventi in corso entro 10'
 
     def non_comparsa(a, t1, f):
@@ -958,6 +1173,7 @@ def build(now: datetime, finals: dict) -> dict:
 
     def esito(u, txt):
         e = u.get("e")
+        u["voce"] = txt
         if e is not None:
             es = e.setdefault("_es", {})
             es[txt] = es.get(txt, 0) + 1
@@ -969,8 +1185,19 @@ def build(now: datetime, finals: dict) -> dict:
             if not es[txt]:
                 del es[txt]
 
+    def segna_senza(u, t):
+        """La scheda alla lettura t e' certamente senza mezzo. "fino" = fino a quando lo e' stata senza interruzioni: dopo
+        essere rimasta nascosta per oltre 25' puo' aver avuto un mezzo e aver gia' finito, quindi non si allunga piu'."""
+        if t - u.get("fino", u["t"]) <= timedelta(minutes=NASCOSTA_MAX):
+            u["fino"] = t
+        u["lo"] = t
+        u.pop("scavalcata", None)          # non era andato a lei
+
     def quando(u, t1):
-        """Orario della copertura: preciso se il buco non puo' aver ruotato, altrimenti intervallo."""
+        """Orario della copertura: preciso se la scheda era certamente senza mezzo alla lettura prima, altrimenti
+        intervallo dall'ultima lettura in cui lo era (o dalla prima rotazione possibile, senza orario noto)."""
+        if u.get("lo"):
+            return f"alle {hh(t1)}" if u["lo"] >= u.get("t_prec", t1) else f"tra le {hh(u['lo'])} e le {hh(t1)}"
         if u.get("rot") and u["rot"] < t1:
             return f"tra le {hh(u['rot'])} e le {hh(t1)}"
         return f"alle {hh(t1)}"
@@ -1018,6 +1245,7 @@ def build(now: datetime, finals: dict) -> dict:
                               and None not in (i0.get("missioni"), i1.get("missioni"),
                                                i0.get("totale_missioni"), i1.get("totale_missioni")))
         f["rientri"] = f["dm"] - (i1["missioni"] - i0["missioni"]) if f["allineati"] else None
+        f["orari"] = orari_schede_nuove(o0, o1, t0, t1, f["de"]) if PROVA_ORARIO else [None] * max(f["de"], 0)
         return f
 
     for t0, t1 in zip(tsf, tsf[1:]):
@@ -1073,6 +1301,12 @@ def build(now: datetime, finals: dict) -> dict:
             ore[(a, day)][h][0] += de_c
             pos = {k: v for k, v in mot.items() if k in MOTIVI_CONTO and v and v > 0}
             neg = {k: -v for k, v in mot.items() if k in MOTIVI_CONTO and v and v < 0}
+            # due chiamate nello stesso minuto in due letture (0,2%): l'orario non distingue piu' la scheda gia' in coda
+            o0_, or0, or1 = f["o0"], ora_assoluta(f["o0"].get("agg"), t0), ora_assoluta(o1.get("agg"), t1)
+            if PROVA_ORARIO and or1 and or0 == or1 and (o1.get("soccorsi") or 0) > (o0_.get("soccorsi") or 0):
+                for u in saldo[a] + [x[1] for x in scad_rec[a]] + [x[0] for x in stimate[a]]:
+                    if u.get("tc") and u["tc"][0] == u["tc"][1] == or1:
+                        u["tc"] = stesso_minuto(or1)
             # se AREU toglie schede, i motivi che scendono sono quelli delle schede tolte, non riclassificazioni
             tolte_mot = {}
             if de < 0:
@@ -1085,6 +1319,12 @@ def build(now: datetime, finals: dict) -> dict:
                         neg[k_] -= x
                         if not neg[k_]:
                             del neg[k_]
+            # un motivo che scende e' una scheda riclassificata (0,14% delle schede), non si sa quale: quelle in attesa con
+            # quel motivo restano senza motivo noto, e il motivo non vale piu' come prova per loro
+            if PROVA_ORARIO and neg:
+                for u in saldo[a] + [x[1] for x in scad_rec[a]] + [x[0] for x in stimate[a]]:
+                    if u.get("mot") in neg:
+                        u.update(mot=None, seg=False)
             entry = {"t": t1.isoformat(timespec="minutes"), "aat": a, "k": "u", "sch": de, "righe": []}
             if not regolare:
                 entry["irr"] = round(gap)
@@ -1146,7 +1386,8 @@ def build(now: datetime, finals: dict) -> dict:
             # sue schede nuove e' la copertura di una scheda vecchia di quel motivo. Verificato: il motivo coperto e'
             # quello di una scheda in attesa nell'85% dei casi (a caso 57%).
             d_mot = {k: (i1.get(k) or 0) - (i0.get(k) or 0) for k in MOTIVI_CONTO} if pulito else {}
-            per_motivo = bool(d_mot) and all(v >= 0 for v in d_mot.values())
+            per_motivo = (bool(d_mot) and all(v >= 0 for v in d_mot.values())
+                          and None not in [x.get(k) for x in (i0, i1) for k in MOTIVI_CONTO])
             mot_scoperti = {k: max(0, (pos.get(k) or 0) - d_mot[k]) for k in MOTIVI_CONTO} if per_motivo else {}
             mot_tardivi = {k: max(0, d_mot[k] - (pos.get(k) or 0)) for k in MOTIVI_CONTO} if per_motivo else {}
             mot_scoperti = {k: v for k, v in mot_scoperti.items() if v}
@@ -1155,7 +1396,22 @@ def build(now: datetime, finals: dict) -> dict:
                 inc_rec[(a, k_d)] = [x for x in inc_rec[(a, k_d)] if t1 - x[0] <= timedelta(minutes=SCADENZA_MIN + 30)]
                 if (pos.get(k_d) or 0) > 0:
                     inc_rec[(a, k_d)].append((t1, pos[k_d], (i0 or {}).get(k_d)))
-            scad_rec[a] = [x for x in scad_rec[a] if t1 - x[0] <= timedelta(minutes=SCADENZA_MIN)]
+            # le schede scadute con orario noto si seguono piu' a lungo: l'orario puo' ancora mostrarle aperte
+            scad_rec[a] = [x for x in scad_rec[a] if t1 - x[0] <= timedelta(minutes=SCADENZA_MIN)
+                           or (orario_esatto(x[1])
+                               and t1 - x[1]["t"] <= timedelta(minutes=SEGUITA_MIN))]
+            def orario(u):
+                """Prova diretta alla lettura t1: "si" ha un mezzo, "no" non ce l'ha, None non si vede. Oltre all'orario:
+                se nessun intervento in corso ha il motivo della scheda, la scheda non ha un mezzo."""
+                if not PROVA_ORARIO:
+                    return None
+                pr = prova_orario(u.get("tc"), i1, t1)
+                if pr is None and i1 and u.get("mot") and i1.get(u["mot"]) == 0:
+                    return "no"
+                return pr or da_motivo.get(id(u))
+            da_motivo: dict = {}
+            for u in saldo[a] + [x[1] for x in scad_rec[a]]:
+                u["t_prec"] = t0
 
             def doppia(u):
                 """Scheda per incidente senza mezzo: chiamata doppia per lo stesso incidente? Verificato fuori Milano:
@@ -1172,12 +1428,15 @@ def build(now: datetime, finals: dict) -> dict:
                 return "quasi certa" if gruppo[0][2] == 0 else "probabile"
 
             def scadenze():
-                scadute = [u for u in saldo[a] if t1 - u["t"] > timedelta(minutes=SCADENZA_MIN)]
+                # una scheda che proprio in questa lettura risulta aperta non scade
+                scadute = [u for u in saldo[a] if t1 - u["t"] > timedelta(minutes=SCADENZA_MIN)
+                           and not (u["tipo"] == "nessuno" and orario(u) == "si")]
                 n_sc = n_av = n_dp = 0
                 for u in scadute:
                     saldo[a].remove(u)
                     if u["tipo"] == "nessuno":
                         n_sc += 1
+                        u["stato"] = "senza"
                         conti[(a, u["day"])]["senza_invio"] += 1
                         ore[(a, u["day"])][u["h"]][1] += 1
                         dp = doppia(u)
@@ -1210,14 +1469,52 @@ def build(now: datetime, finals: dict) -> dict:
                 if n_sc:
                     sch_txt.append(f"{plur(n_sc, 'scheda', 'schede')} delle "
                                    f"{', '.join(sorted({hh(u['t']) for u in scadute if u['tipo'] == 'nessuno'}))} "
-                                   f"senza mezzo da {SCADENZA_MIN} minuti: probabilmente chius{'a' if n_sc == 1 else 'e'} "
-                                   f"senza invio" + (f" ({n_dp} chiamat{'a' if n_dp == 1 else 'e'} doppi{'a' if n_dp == 1 else 'e'} "
+                                   f"fuori dalla coda: nessun mezzo riconosciuto in {SCADENZA_MIN} minuti" + (f" ({n_dp} chiamat{'a' if n_dp == 1 else 'e'} doppi{'a' if n_dp == 1 else 'e'} "
                                                      f"per lo stesso incidente)" if n_dp else ""))
                 if n_av:
                     sch_txt.append(f"{plur(n_av, 'intervento', 'interventi')} con solo mezzo avanzato, nessun MSB in {SCADENZA_MIN} minuti")
 
             # dopo un buco di letture gli MSB partiti nel buco arrivano tutti insieme: prima si abbinano alle schede in
             # attesa, poi si guarda cosa e' scaduto (altrimenti le schede scadrebbero prima di poter essere coperte)
+            # Aperture certe per motivo (condizioni e limiti: vedi "ricostruzione per motivo" piu' sotto)
+            ctrl_m = bool(TRACCIA_MOTIVI and (a != "MILANO" or PROVA_ORARIO) and regolare and f["stesso"] and f["allineati"] and f["rientri"] is not None
+                          and i0 and i1 and i0["totale_missioni"] <= i0["missioni"]
+                          and i1["totale_missioni"] <= i1["missioni"])
+            cert = {}
+            if ctrl_m:
+                for k_ in MOTIVI_CONTO:
+                    if i0.get(k_) is None or i1.get(k_) is None:
+                        continue
+                    if (f["rientri"] == 0 and a != "MILANO") or (i0.get(k_) or 0) == 0:
+                        cert[k_] = max(0, (i1.get(k_) or 0) - (i0.get(k_) or 0))
+                if sum(cert.values()) > max(dm, 0):
+                    cert = {}
+            # un'assegnazione stimata poco fa si smentisce se l'orario dice che la scheda non ha un mezzo
+            smentite = []
+            for x in stimate[a][:]:
+                u, t_ass, voce, chiave = x
+                pr = orario(u)
+                if t1 - t_ass > timedelta(minutes=SMENTITA_MIN) or pr == "si":
+                    stimate[a].remove(x)
+                    if pr == "si":
+                        u["prova"] = "orario"
+                elif pr == "no":
+                    stimate[a].remove(x)
+                    togli_esito(u, voce)
+                    conti[(a, u["day"])][chiave] -= 1
+                    conti[(a, u["day"])]["smentite"] += 1
+                    if u.get("nome") and u["nome"] not in AVANZATO_ASPETTA:
+                        conti[(a, u["day"])]["solo_avanzato"] -= 1
+                    u.update(tipo="nessuno", stato="attesa", prova=None, t_prec=t0)
+                    segna_senza(u, t1)
+                    for c_ in ("ass", "mz", "nome", "col"):
+                        u.pop(c_, None)
+                    smentite.append(u)
+                    if u not in saldo[a]:              # quella con solo un avanzato e' gia' in coda, in attesa dell'MSB
+                        saldo[a].append(u)
+            if smentite:
+                conti[(a, day)]["rinforzi"] += len(smentite)      # il loro mezzo era su un altro intervento
+                saldo[a].sort(key=lambda u: u["t"])
             if regolare:
                 scadenze()
             if de_c >= 1 and dB >= 1:
@@ -1226,12 +1523,90 @@ def build(now: datetime, finals: dict) -> dict:
                     if u["tipo"] == "nessuno":
                         u.setdefault("rot", t1)
                 st["rot"] = t1
-            # schede nuove: prima coperte dagli MSB, poi dai mezzi avanzati/altri partiti da soli
-            n_msb = min(de_c, dB)
-            n_avz = min(de_c - n_msb, len(soli))
-            nuove_senza = de_c - n_msb - n_avz
             base_u = {"e": entry, "day": day, "h": h, "mot": next(iter(pos)) if con_motivo else None}
-            nuovi_avz = [{"t": t1, **base_u, "tipo": "avz", "nome": SIGLE[t_][0], "col": c_} for t_, c_ in soli[:n_avz]]
+            orari_n = (f["orari"] + [None] * de_c)[:de_c]
+            if (MOTIVI_MISTI and PROVA_ORARIO and de_c >= 2 and not base_u["mot"] and not neg
+                    and sum(pos.values()) == de_c):
+                # motivi diversi: si sa il motivo di ogni scheda ma non quale ha chiamato per ultima
+                mot_n = [k_ for k_, v_ in pos.items() for _ in range(v_)]
+                orari_n = [(orari_n[0][0], orari_n[-1][1]) if orari_n[0] and orari_n[-1] else None] * de_c
+            else:
+                mot_n = [base_u["mot"]] * de_c
+            nuove = [Scheda(t=t1, aat=a, **{**base_u, "mot": m_}, tipo="nessuno", tc=tc, stato="attesa",
+                            t_prec=t0) for tc, m_ in zip(orari_n, mot_n)]
+            tutte.extend(nuove)
+            # prova del motivo: le aperture certe di m sono tante quante le schede di m che possono averle avute
+            # (o di piu'): hanno tutte un mezzo. Nessuna apertura di m: chi era senza mezzo lo e' ancora
+            if PROVA_ORARIO:
+                in_fila = [u for u in saldo[a] if u["tipo"] == "nessuno"] + nuove + [x[1] for x in scad_rec[a]]
+                for k_, ap in cert.items():
+                    poss_m = [u for u in in_fila if u.get("mot") in (k_, None) and orario(u) != "no"]
+                    if ap == 0:
+                        da_motivo.update((id(u), "no") for u in poss_m
+                                         if u.get("mot") == k_ and (u["t"] == t1 or u.get("lo") == t0))
+                    elif len(poss_m) <= ap:
+                        da_motivo.update((id(u), "si") for u in poss_m if u.get("mot") == k_)
+            # prova dell'orario sulle schede in attesa. "si": e' aperta. Se alla lettura prima era certamente senza
+            # mezzo, il mezzo e' partito in questo intervallo; altrimenti in un momento coperto da interventi piu' recenti
+            mezzi_msb, provate, ritrovate = dB, [], []
+            for u in [u for u in saldo[a] if u["tipo"] == "nessuno"]:
+                pr = orario(u)
+                if pr == "no":
+                    segna_senza(u, t1)
+                elif pr == "si":
+                    (provate if u.get("lo") == t0 else ritrovate).append(u)
+            for u in ritrovate:
+                saldo[a].remove(u)
+            provate_msb = provate[:mezzi_msb]
+            mezzi_msb -= len(provate_msb)
+            provate_avz = [(u, soli.pop(0)) for u in provate[len(provate_msb):] if soli]
+            # le altre risultano aperte senza che sia partito un mezzo della zona
+            provate_senza = provate[len(provate_msb) + len(provate_avz):]
+            for u in provate:
+                saldo[a].remove(u)
+            # schede nuove: prima quelle che l'orario dice aperte, mai quelle che dice senza mezzo; prima gli MSB, poi
+            # i mezzi avanzati/altri partiti da soli
+            for u in nuove:
+                pr = orario(u)
+                if pr == "si":
+                    u["prova"] = "motivo" if id(u) in da_motivo else "orario"
+                elif pr == "no":
+                    segna_senza(u, t1)
+            # a parita' di prove, prima le schede con un motivo che e' salito tra gli interventi in corso
+            salita = {k_: max(0, (i1.get(k_) or 0) - (i0.get(k_) or 0)) for k_ in MOTIVI_CONTO} \
+                if PROVA_ORARIO and i0 and i1 else {}
+            dubbie = []
+            for u in nuove:
+                if orario(u) is None:
+                    su_m = salita.get(u.get("mot"), 0) > 0
+                    if su_m:
+                        salita[u["mot"]] -= 1
+                    dubbie.append((not su_m, len(dubbie), u))
+            libere = [u for u in nuove if orario(u) == "si"] + [x[2] for x in sorted(dubbie, key=lambda x: x[:2])]
+            # l'orario dice che l'ultima chiamata non ha ancora un mezzo, ma non quale scheda sia: almeno una resta fuori
+            una_fuori = bool(MOTIVI_MISTI and PROVA_ORARIO and de_c >= 2 and f["orari"][-1] and i1
+                             and f["orari"][-1][0] == f["orari"][-1][1] and prova_orario(f["orari"][-1], i1, t1) == "no")
+            if una_fuori and len(libere) == de_c and orario(libere[-1]) != "si":
+                libere.pop()
+            nuove_msb = libere[:mezzi_msb]
+            nuovi_avz = []
+            for u, (t_, c_) in zip(libere[len(nuove_msb):], soli):
+                u.update(tipo="avz", nome=SIGLE[t_][0], col=c_)
+                nuovi_avz.append(u)
+            # la scheda nuova e' aperta ma nessun mezzo della zona e' partito per lei: presa in carico da un altro mezzo
+            nuove_aperte = [u for u in libere[len(nuove_msb) + len(nuovi_avz):] if u.get("prova")]
+            provate_senza += nuove_aperte
+            n_msb, n_avz = len(nuove_msb), len(nuovi_avz)
+            nuove_senza = de_c - n_msb - n_avz - len(nuove_aperte)
+            coperte_n = {id(u) for u in nuove_msb + nuovi_avz + nuove_aperte}
+            nuove_att = [u for u in nuove if id(u) not in coperte_n]
+            # chi e' partito e chi aspetta e' stato scelto senza prove: il motivo di chi aspetta puo' essere un altro
+            mot_dubbi = {u["mot"] for u in nuove if not u.get("prova") and u["mot"]}
+            if len(mot_dubbi) > 1 and any(not u.get("prova") for u in nuove_msb + nuovi_avz):
+                for u in nuove_att:
+                    u["mot_forse"] = sorted(mot_dubbi)
+            if una_fuori and len(nuove_att) == 1:          # l'unica rimasta fuori e' l'ultima chiamata: orario esatto
+                nuove_att[0]["tc"] = f["orari"][-1]
             # proposta 6: avanzato partito senza MSB in una lettura non verificabile, con un MSB per una scheda nuova
             # nei 15' prima: puo' essere per la scheda nuova o per quell'intervento (storico: MSB arrivato dopo nel
             # 52% dei casi, n=364; nelle letture verificabili l'avanzato e' su un intervento gia' aperto nel 47%).
@@ -1240,83 +1615,100 @@ def build(now: datetime, finals: dict) -> dict:
             ambiguo = bool(nuovi_avz and dB == 0 and not verificabile and t_amb
                            and t1 - t_amb <= timedelta(minutes=15))
             if not ambiguo:
-                saldo[a].extend(nuovi_avz)
+                saldo[a].extend(u for u in nuovi_avz if u["nome"] in AVANZATO_ASPETTA)
             if n_msb:
                 ult_msb_nuovo[a] = t1
             # motivo delle schede rimaste senza mezzo: noto quando i conti per motivo tornano con quelli totali
             mot_lista = [k_ for k_, v_ in mot_scoperti.items() for _ in range(v_)] \
                 if (mot_scoperti and not base_u["mot"] and sum(mot_scoperti.values()) == nuove_senza) else []
-            for j_ in range(nuove_senza):
-                u_ = {"t": t1, **base_u, "tipo": "nessuno"}
-                if mot_lista:
+            for j_, u_ in enumerate(nuove_att):
+                # piu' motivi diversi e orari diversi: non si sa quale motivo abbia quale orario
+                if mot_lista and not u_["mot"] and not (len(set(mot_lista)) > 1 and u_["tc"]):
                     u_["mot"] = mot_lista[j_]
                 saldo[a].append(u_)
-            k = max(0, dB - de_c)                  # MSB in piu' rispetto alle schede nuove
+            k = mezzi_msb - n_msb                  # MSB in piu' rispetto alle schede nuove che possono averne uno
             disp = dict(msb_cols)
             coppie_dopo, coperti = [], []          # coperti: [(scheda, colore del testo)]
+            for u in provate_msb:
+                u["prova"] = "motivo" if id(u) in da_motivo else "orario"
+                coperti.append((u, f" [{next(iter(msb_cols))}]" if len(msb_cols) == 1 else ""))
+            # candidate: le schede in attesa che l'orario non esclude
+            candidata = (lambda u: u["tipo"] == "nessuno" and u["t"] < t1 and orario(u) != "no")
             for _ in range(k):
-                # 1) scheda con solo avanzato e MSB dello stesso codice: completa quella missione
-                u = next((u for u in saldo[a] if u["tipo"] == "avz" and u.get("col") and disp.get(u["col"])), None)
-                # 2) altrimenti l'MSB copre prima le schede senza nessun mezzo, e solo se non ce ne sono completa una
-                #    scheda con solo avanzato di qualsiasi codice (stesso codice solo nel 79% dei casi)
-                if not u and not any(v["tipo"] == "nessuno" for v in saldo[a]):
-                    u = next((u for u in saldo[a] if u["tipo"] == "avz"), None)
+                # solo se nessuna scheda senza mezzo puo' riceverlo, l'MSB completa una scheda con solo avanzato (prima
+                # quella con lo stesso codice)
+                u = None
+                if not any(candidata(v) for v in saldo[a]):
+                    u = next((u for u in saldo[a] if u["tipo"] == "avz" and u.get("col") and disp.get(u["col"])), None) \
+                        or next((u for u in saldo[a] if u["tipo"] == "avz"), None)
                 if u:
                     saldo[a].remove(u)
                     if u.get("col") and disp.get(u["col"]):
                         disp[u["col"]] -= 1
                     coppie_dopo.append(u)
                     continue
-                # la scheda piu' vecchia con il motivo che e' salito tra gli interventi in corso; altrimenti la piu' vecchia
-                u = next((u for u in saldo[a] if u["tipo"] == "nessuno" and u["t"] < t1
-                          and mot_tardivi.get(u.get("mot"))), None) if mot_tardivi else None
+                # la scheda con il motivo che e' salito tra gli interventi in corso; altrimenti la piu' recente: chi ha
+                # appena chiamato riceve un mezzo molto piu' spesso di chi aspetta da 20 minuti
+                fila = [u for u in (reversed(saldo[a]) if PIU_RECENTE else saldo[a]) if candidata(u)]
+                u = next((u for u in fila if mot_tardivi.get(u.get("mot"))), None) if mot_tardivi else None
                 if u:
                     mot_tardivi[u["mot"]] -= 1
                 else:
-                    u = next((u for u in saldo[a] if u["tipo"] == "nessuno"), None)
+                    u = next(iter(fila), None)
                 if not u:
                     break
+                for v_ in fila:                    # chi aspettava da prima poteva averlo avuto lei: esito piu' incerto
+                    if v_["t"] < u["t"]:
+                        v_["scavalcata"] = True
                 saldo[a].remove(u)
+                u.pop("certo", None)               # certezza di un abbinamento precedente, poi annullato
                 colore = f" [{next(iter(msb_cols))}]" if len(msb_cols) == 1 else \
                          (" probabilmente [verde]" if msb_cols.get("verde") and u.get("mot") != "incidente_stradale" else "")
                 coperti.append((u, colore if not u.get("rot") else ""))
-            rinf = k - len(coppie_dopo) - len(coperti)
+            rinf = k - len(coppie_dopo) - (len(coperti) - len(provate_msb))
 
             # --- controllo con gli interventi in corso (solo intervalli puliti)
             avz_su_attivo = msb_su_attivo = annullate = avz_copre = tardive = msb_nuovo = 0
             if verificabile:
-                d_ = n_msb + n_avz + len(coperti) - aperti       # >0: aperti meno interventi del previsto
-                while d_ > 0 and nuovi_avz:                      # l'avanzato e' andato su un intervento gia' aperto
-                    u = nuovi_avz.pop()
+                ap_prov = len(provate_avz) + len(provate_senza)
+                d_ = n_msb + n_avz + len(coperti) + ap_prov - aperti    # >0: aperti meno interventi del previsto
+                certa = (lambda u: orario(u) == "si")
+                while d_ > 0 and any(not certa(u) for u in nuovi_avz):  # l'avanzato e' su un intervento gia' aperto
+                    u = next(u for u in reversed(nuovi_avz) if not certa(u))
+                    nuovi_avz.remove(u)
                     u["tipo"] = "nessuno"; u.pop("nome", None); u.pop("col", None)
+                    if u not in saldo[a]:
+                        saldo[a].append(u)
                     n_avz -= 1; nuove_senza += 1; avz_su_attivo += 1; d_ -= 1
-                while d_ > 0 and coperti:                        # l'MSB era un rinforzo: la scheda resta in attesa
-                    u, _c = coperti.pop()
-                    saldo[a].append(u)
+                while d_ > 0 and any(not certa(x[0]) for x in coperti):  # l'MSB era un rinforzo: la scheda resta in attesa
+                    x = next(x for x in reversed(coperti) if not certa(x[0]))
+                    coperti.remove(x)
+                    saldo[a].append(x[0])
                     rinf += 1; annullate += 1; d_ -= 1
-                while d_ > 0 and n_msb > 0:                      # MSB su intervento gia' attivo, scheda senza mezzo
+                while d_ > 0 and any(not certa(u) for u in nuove_msb):   # MSB su intervento gia' attivo, scheda senza mezzo
+                    u = next(u for u in reversed(nuove_msb) if not certa(u))
+                    nuove_msb.remove(u)
                     n_msb -= 1; nuove_senza += 1; rinf += 1; msb_su_attivo += 1; d_ -= 1
-                    saldo[a].append({"t": t1, **base_u, "tipo": "nessuno"})
+                    saldo[a].append(u)
                 s_ = -d_                                         # >0: aperti piu' interventi del previsto
                 liberi = soli[n_avz:]
                 while s_ > 0 and liberi:                         # avanzato partito da solo per una scheda in attesa
-                    u = next((v for v in saldo[a] if v["tipo"] == "nessuno"), None)
+                    u = next((v for v in saldo[a] if v["tipo"] == "nessuno" and orario(v) != "no"), None)
                     if not u:
                         break
-                    t_, c_ = liberi.pop(0)
+                    provate_avz.append((u, liberi.pop(0)))
                     saldo[a].remove(u)
-                    saldo[a].append({"t": t1, "e": u["e"], "day": u["day"], "h": u["h"], "mot": u.get("mot"),
-                                     "tipo": "avz", "nome": SIGLE[t_][0], "col": c_})
-                    conti[(a, u["day"])]["coperte_dopo"] += 1
-                    esito(u, f"{SIGLE[t_][0]} partito {quando(u, t1)}, intervento aperto senza MSB")
-                    avz_copre += 1; s_ -= 1
+                    s_ -= 1
                 while s_ > 0 and rinf > 0:                       # il "rinforzo" ha aperto un intervento nuovo
                     rinf -= 1; s_ -= 1
-                    if scad_rec[a]:                              # scheda data per chiusa da poco: coperta in ritardo
+                    # scheda data per chiusa da poco: coperta in ritardo
+                    # (con le prove di orario e motivo si aspetta la prova: per solo conteggio era giusta meno di 1 volta su 2)
+                    possibili = [] if PROVA_ORARIO else list(range(len(scad_rec[a]) - 1, -1, -1))
+                    if possibili:
                         # preferisce la scheda con il motivo salito tra gli interventi in corso
-                        j_ = next((j for j in range(len(scad_rec[a]) - 1, -1, -1)
+                        j_ = next((j for j in possibili
                                    if mot_tardivi.get(scad_rec[a][j][1].get("mot"))), None) if mot_tardivi else None
-                        _ts, u = scad_rec[a].pop(j_ if j_ is not None else -1)
+                        _ts, u = scad_rec[a].pop(j_ if j_ is not None else possibili[0])
                         if j_ is not None:
                             mot_tardivi[u["mot"]] -= 1
                         conti[(a, u["day"])]["senza_invio"] -= 1
@@ -1325,11 +1717,51 @@ def build(now: datetime, finals: dict) -> dict:
                             conti[(a, u["day"])]["doppie"] -= 1
                         togli_esito(u, u["es"])
                         esito(u, f"MSB partito alle {hh(t1)}, dopo oltre {SCADENZA_MIN} minuti (verificato)")
+                        u.update(stato="dopo", ass=t1, prova="orario" if orario(u) == "si" else "conteggio",
+                                 mz=("MSB", next(iter(msb_cols)) if len(msb_cols) == 1 else None))
                         conti[(a, u["day"])]["coperte_dopo"] += 1
                         tardive += 1
                     else:
                         msb_nuovo += 1
                         conti[(a, day)]["msb_intervento_nuovo"] += 1
+            # avanzati partiti da soli per schede in attesa; schede ritrovate aperte grazie all'orario
+            for u, (t_, c_) in provate_avz:
+                if SIGLE[t_][0] in AVANZATO_ASPETTA:
+                    saldo[a].append(Scheda(t=t1, aat=a, e=u["e"], day=u["day"], h=u["h"], mot=u.get("mot"),
+                                           tipo="avz", nome=SIGLE[t_][0], col=c_))
+                else:
+                    conti[(a, u["day"])]["solo_avanzato"] += 1
+                conti[(a, u["day"])]["coperte_dopo"] += 1
+                esito(u, f"{SIGLE[t_][0]} partito {quando(u, t1)}, intervento aperto senza MSB")
+                u.update(stato="dopo", ass=t1, mz=(SIGLE[t_][0], c_),
+                         prova=("motivo" if id(u) in da_motivo else "orario") if orario(u) == "si" else "conteggio")
+                avz_copre += 1
+            for u in provate_senza:
+                conti[(a, u["day"])]["in_carico_altro"] += 1
+                esito(u, f"presa in carico alle {hh(t1)} senza un mezzo della zona (mezzo non contato o di un'altra zona)")
+                u.update(stato="carico", ass=t1, prova="orario")
+            scadute_si = [x for x in scad_rec[a] if orario(x[1]) == "si"]
+            for x in scadute_si:
+                u = x[1]
+                scad_rec[a].remove(x)
+                conti[(a, u["day"])]["senza_invio"] -= 1
+                ore[(a, u["day"])][u["h"]][1] -= 1
+                if u.pop("doppia", False):
+                    conti[(a, u["day"])]["doppie"] -= 1
+                togli_esito(u, u["es"])
+                ritrovate.append(u)
+            for u in ritrovate:
+                conti[(a, u["day"])]["coperte_dopo"] += 1
+                conti[(a, u["day"])]["ritrovate"] += 1
+                per_mot = id(u) in da_motivo
+                esito(u, f"mezzo partito {quando(u, t1)} (certo: " + (
+                    "un intervento con il suo motivo in più tra quelli in corso)" if per_mot
+                    else "la sua chiamata è la più recente tra gli interventi aperti)"))
+                u.update(stato="dopo", ass=t1, prova="motivo" if per_mot else "orario")
+            for x in scad_rec[a]:
+                if orario(x[1]) == "no":
+                    segna_senza(x[1], t1)
+            if verificabile:
                 corr = avz_su_attivo + msb_su_attivo + annullate + avz_copre + tardive + msb_nuovo
                 if corr:
                     conti[(a, day)]["corretti"] += corr
@@ -1344,16 +1776,6 @@ def build(now: datetime, finals: dict) -> dict:
             # mezzo della zona: ~1,6% delle aperture contate cosi'): se i mezzi partiti non bastano, nessuna certezza.
             # Una ricostruzione certa sostituisce la stima (contatori compresi); una incerta non si pubblica come certa.
             # Non a Milano (verifica 14/12 fatta fuori Milano; li' i casi a somma zero restano indeterminati nel 95%).
-            ctrl_m = bool(TRACCIA_MOTIVI and a != "MILANO" and regolare and f["stesso"] and f["allineati"] and f["rientri"] is not None
-                          and i0 and i1 and i0["totale_missioni"] <= i0["missioni"]
-                          and i1["totale_missioni"] <= i1["missioni"])
-            cert = {}
-            if ctrl_m:
-                for k_ in MOTIVI_CONTO:
-                    if f["rientri"] == 0 or (i0.get(k_) or 0) == 0:
-                        cert[k_] = max(0, (i1.get(k_) or 0) - (i0.get(k_) or 0))
-                if sum(cert.values()) > max(dm, 0):
-                    cert = {}
             if TRACCIA_MOTIVI:
                 # una scheda seguita smette di esserlo alla prima lettura in cui le aperture del suo motivo non sono certe
                 for u in saldo[a]:
@@ -1364,8 +1786,9 @@ def build(now: datetime, finals: dict) -> dict:
                 col_su = [c_ for c_, v_ in cod.items() if (v_ or 0) > 0]
                 mezzo_certo = len(tipi_su) == 1 and len(col_su) == 1 and not any((v_ or 0) < 0 for v_ in cod.values())
                 for k_, ap in cert.items():
-                    n_new = pos.get(k_) or 0
-                    vecchie = [u for u in saldo[a] if u["tipo"] == "nessuno" and u["t"] < t1 and u.get("mot") in (k_, None)]
+                    # schede nuove di m che possono aver aperto un intervento (non quelle che l'orario dice senza mezzo)
+                    n_new = max(0, (pos.get(k_) or 0) - sum(1 for u in nuove if u.get("mot") == k_ and orario(u) == "no"))
+                    vecchie = [u for u in saldo[a] if candidata(u) and u.get("mot") in (k_, None)]
                     vecchie += [u for u, _c in coperti if u.get("mot") in (k_, None)]
                     if ap == 0:
                         # nessun intervento di m aperto: un MSB abbinato dal programma a una scheda seguita di m e'
@@ -1377,7 +1800,8 @@ def build(now: datetime, finals: dict) -> dict:
                             conti[(a, day)]["corretti"] += 1
                         continue
                     tardive_m = ap - n_new
-                    scadute_m = [u for _ts, u in scad_rec[a] if u.get("mot") in (k_, None)]
+                    scadute_m = [u for _ts, u in scad_rec[a] if u.get("mot") in (k_, None) and orario(u) != "no"
+                                 and t1 - _ts <= timedelta(minutes=SCADENZA_MIN)]
                     if tardive_m <= 0 or scadute_m or len(vecchie) != tardive_m:
                         # non si sa quale scheda di m si e' aperta: le schede di m non sono piu' seguibili
                         if tardive_m > 0 or n_new:
@@ -1451,11 +1875,24 @@ def build(now: datetime, finals: dict) -> dict:
                              (f"entrata alle {hh(t1)}, mezzo non identificabile (certo: un intervento di {nm} in più tra "
                               f"quelli in corso, nessun'altra scheda possibile)"))
                 else:
-                    esito(u, f"MSB{colore} partito {quando(u, t1)}")
+                    voce = f"MSB{colore} partito {quando(u, t1)}"
+                    esito(u, voce)
+                    chiave = "con_mezzo_subito" if t1 - u["t"] <= timedelta(minutes=SUBITO_MIN) else "coperte_dopo"
+                    if not u.get("prova") and "certo" not in u and PROVA_ORARIO:
+                        stimate[a].append((u, t1, voce, chiave))
             for u in coppie_dopo:
                 cb = f" [{u['col']}]" if u.get("col") and msb_cols.get(u["col"]) else ""
                 esito(u, f"MSB{cb} arrivato alle {hh(t1)}")
             conti[(a, day)]["con_mezzo_subito"] += n_msb + n_avz
+            conti[(a, day)]["solo_avanzato"] += sum(1 for u in nuovi_avz if u["nome"] not in AVANZATO_ASPETTA)
+            for u, _c in coperti:
+                u.update(stato="dopo", ass=t1, prova=u.get("prova") or ("motivo" if "certo" in u else "stima"),
+                         mz=(tipi_su[0], col_su[0]) if u.get("certo") else
+                            ("MSB", next(iter(msb_cols)) if len(msb_cols) == 1 else None) if "certo" not in u else None)
+            for u in nuove_msb + nuovi_avz:
+                u.update(stato="subito", ass=t1, prova=u.get("prova") or "conteggio")
+                if u["prova"] == "conteggio" and PROVA_ORARIO:
+                    stimate[a].append((u, t1, "", "con_mezzo_subito"))
             for u, _c in coperti:
                 # nel giorno della scheda: una scheda delle 23:55 coperta dopo mezzanotte resta nel giorno prima
                 conti[(a, u["day"])]["con_mezzo_subito" if t1 - u["t"] <= timedelta(minutes=SUBITO_MIN)
@@ -1470,7 +1907,8 @@ def build(now: datetime, finals: dict) -> dict:
                 if ambiguo:
                     sch_txt.append(f"{nomi} per la scheda nuova o per l'intervento delle {hh(t_amb)}")
                 else:
-                    sch_txt.append(f"{plur(n_avz, 'scheda', 'schede')} con solo {nomi} per ora, senza MSB")
+                    sch_txt.append(f"{plur(n_avz, 'scheda', 'schede')} con solo {nomi}"
+                                   + (" per ora, senza MSB" if any(u["nome"] in AVANZATO_ASPETTA for u in nuovi_avz) else ""))
             if avz_su_attivo:
                 sch_txt.append(f"{plur(avz_su_attivo, 'mezzo avanzato', 'mezzi avanzati')} su un intervento già aperto "
                                f"(gli interventi in corso non salgono)")
@@ -1515,19 +1953,21 @@ def build(now: datetime, finals: dict) -> dict:
             if de < 0:
                 tolte = 0
                 for _ in range(-de):
-                    u = next((v for v in reversed(saldo[a]) if v["tipo"] == "nessuno"), None)
+                    # il contatore che scende e' quello di questa giornata: la scheda tolta e' di oggi
+                    u = next((v for v in reversed(saldo[a]) if v["tipo"] == "nessuno" and v["day"] == day), None)
                     if not u:
                         break
                     saldo[a].remove(u)
                     togli_esito(u, u.get("es", ""))
                     esito(u, f"scheda tolta da AREU alle {hh(t1)} (annullata o unita a un'altra)")
+                    u["stato"] = "tolta"
                     conti[(a, u["day"])]["annullate"] += 1
                     tolte += 1
                 # proposta 7: nessuna scheda in attesa -> la scheda tolta puo' essere una data per chiusa da poco, ma
                 # solo se il motivo coincide (storico: 5 casi in 36 giorni, motivo uguale in 3)
                 while tolte < -de:
                     j_ = next((j for j in range(len(scad_rec[a]) - 1, -1, -1)
-                               if scad_rec[a][j][1].get("mot") in tolte_mot), None)
+                               if scad_rec[a][j][1].get("mot") in tolte_mot and scad_rec[a][j][1]["day"] == day), None)
                     if j_ is None:
                         break
                     _ts, u = scad_rec[a].pop(j_)
@@ -1537,8 +1977,15 @@ def build(now: datetime, finals: dict) -> dict:
                         conti[(a, u["day"])]["doppie"] -= 1
                     togli_esito(u, u.get("es", ""))
                     esito(u, f"scheda tolta da AREU alle {hh(t1)} (annullata o unita a un'altra)")
+                    u["stato"] = "tolta"
                     conti[(a, u["day"])]["annullate"] += 1
                     tolte += 1
+                # la scheda tolta aveva gia' un mezzo: esce da quelle contate, altrimenti gli esiti superano le schede
+                resto_t = -de - tolte
+                for k_ in ("con_mezzo_subito", "coperte_dopo", "senza_invio"):
+                    x = min(resto_t, conti[(a, day)][k_])
+                    conti[(a, day)][k_] -= x
+                    resto_t -= x
                 mt = ", ".join(f"{v} {MOT_NOME.get(k, (k,))[0]}" for k, v in tolte_mot.items())
                 sch_txt.append(f"AREU ha tolto {plur(-de, 'scheda', 'schede')}{f' ({mt})' if mt else ''} dal conteggio"
                                + (f" ({'era' if tolte == 1 else 'erano'} senza mezzo)" if tolte else ""))
@@ -1563,6 +2010,7 @@ def build(now: datetime, finals: dict) -> dict:
                         conti[(a, u["day"])]["in_carico_altro"] += 1
                         esito(u, f"presa in carico alle {hh(t1)} senza un mezzo della zona "
                                  f"(mezzo non contato o di un'altra zona)")
+                        u.update(stato="carico", ass=t1, prova=u.get("prova") or "conteggio")
                     # le schede appena comparse e subito prese in carico non vanno contate come "senza mezzo"
                     n_ora = sum(1 for u in scelte if u["t"] == t1)
                     if n_ora:
@@ -1659,7 +2107,7 @@ def build(now: datetime, finals: dict) -> dict:
                 if a in ult_rosso and t1 - ult_rosso[a] <= timedelta(minutes=15):
                     entry["righe"].append(["Codici", f"codice [rosso] corretto entro pochi minuti dall'invio "
                                                      f"(rosso partito alle {hh(ult_rosso[a])})"])
-            if (cod.get("rosso") or 0) > 0:
+            if (cod.get("rosso") or 0) > 0 and regolare:      # dopo un buco non si sa quando e' partito il rosso
                 ult_rosso[a] = t1
             if f["rientri"] and f["rientri"] > 0:
                 entry["righe"].append(["Rientri", plur(f["rientri"], "mezzo", "mezzi")])
@@ -1803,6 +2251,47 @@ def build(now: datetime, finals: dict) -> dict:
             if dr_ - n_d < 3:
                 e["det"] = "raffica non più confermata dopo il declassamento" + (" · " + e["det"] if e["det"] else "")
 
+    # --- quanto e' sicuro ogni esito: nel testo, nei contatori della giornata e nel registro delle schede (coda.json)
+    livelli: dict[tuple, dict] = defaultdict(lambda: defaultdict(int))
+    coda: dict[str, list] = defaultdict(list)
+    registro = []
+    for u in tutte:
+        a, st_u = u["aat"], u["stato"]
+        cl = classe_sicurezza(u) if st_u not in ("attesa", "tolta") else None
+        if cl:
+            livelli[(a, u["day"])][f"{'senza' if st_u == 'senza' else 'altri'}_{SICUREZZA[cl][0]}"] += 1
+        nome, perc = SICUREZZA[cl] if cl else (None, None)
+        if st_u in ("dopo", "carico", "senza") and u.get("voce") and (cl != "certo" or "(certo:" not in u["voce"]):
+            voce = u["voce"]
+            togli_esito(u, voce)
+            voce = voce.split(" (certo:")[0]
+            if cl == "senza_0":
+                voce = (f"nessun mezzo riconosciuto in {SCADENZA_MIN} minuti: chiusa senza invio, oppure ha avuto un mezzo "
+                        f"che non si distingue" + (", o chiamata doppia" if "doppia" in voce else ""))
+            esito(u, f"{voce} ({nome})")
+        if st_u == "subito" or u["t"] <= f_since:
+            continue
+        ch = u.get("tc")
+        r = {"aat": a, "t": u["t"].isoformat(timespec="minutes"),
+             "chiamata": ch[1].astimezone(TZ).strftime("%H:%M") if orario_esatto(u) and len(ch) == 2 else None,
+             "mot": u.get("mot_forse") or ([u["mot"]] if u.get("mot") else []), "esito": st_u, "sic": nome, "perc": perc}
+        if st_u in ("dopo", "carico"):
+            # attesa in minuti dalla lettura in cui e' comparsa: tra l'ultima senza mezzo e la prima col mezzo
+            r["min"] = [minuti_senza(u), round((u["ass"] - u["t"]).total_seconds() / 60)]
+            r["alle"] = hh(u["ass"])
+            r["mezzo"], r["codice"] = u.get("mz") or (None, None)
+        elif st_u == "senza":
+            r["min"] = [minuti_senza(u), None]
+        elif st_u == "attesa":
+            eta = round((last - u["t"]).total_seconds() / 60)
+            visibile = u.get("lo") == last                 # l'ultima lettura dice che non ha un mezzo
+            r["min"] = [minuti_senza(u), eta]
+            # la probabilita' e' misurata sull'ultima scheda di ogni lettura: vale solo per quelle riconoscibili
+            r["visibile"], r["perc"] = visibile, prob_arrivo(eta) if visibile and orario_esatto(u) else None
+            coda[a].append(r)
+        registro.append(r)
+    out["coda.json"] = {"snapshot": last.isoformat(timespec="minutes"), "schede": registro[::-1]}
+
     # esiti delle schede in attesa, scritti sulla voce in cui erano comparse
     for e in feed:
         es = e.pop("_es", None)
@@ -1832,14 +2321,19 @@ def build(now: datetime, finals: dict) -> dict:
         # in corso, media della giornata). Serve come controllo e per dare un intervallo nelle zone grandi.
         rapp = [inc[t][a]["missioni"] / inc[t][a]["totale_missioni"] for t in t_oggi_per[giorno]
                 if (inc[t].get(a) or {}).get("totale_missioni") and inc[t][a].get("missioni") is not None]
-        indip = None
+        indip = aperti = None
         if len(rapp) >= 12 and o.get("missioni") is not None:
-            indip = max(0, round(o["totale_missioni"] - o["missioni"] / (sum(rapp) / len(rapp))))
+            aperti = o["missioni"] / (sum(rapp) / len(rapp))
+            indip = max(0, round(o["totale_missioni"] - aperti))
+        n_oggi = sum(1 for u in saldo[a] if u["tipo"] == "nessuno" and u["day"] == giorno)
+        s_min, s_max = intervallo_senza(o["totale_missioni"], n_oggi, c["senza_invio"], aperti)
         return {
             "schede": o["totale_missioni"], "msb": o.get("msb"),
             "con_mezzo_subito": c["con_mezzo_subito"], "coperte_dopo": c["coperte_dopo"],
             "senza_invio": c["senza_invio"], "senza_invio_indip": indip,
-            "senza_mezzo": n_s, "eta_min": eta_min, "eta_max": eta_max,
+            # dopo mezzanotte in coda ci sono ancora schede aperte ieri: non fanno parte delle schede di oggi
+            "senza_mezzo": n_s, "senza_mezzo_ieri": sum(1 for u in saldo[a] if u["tipo"] == "nessuno" and u["day"] != giorno),
+            "eta_min": eta_min, "eta_max": eta_max,
             "avanzato_attesa_msb": n_av, "msb_dopo_avanzato": c["msb_dopo_avanzato"],
             "solo_avanzato": c["solo_avanzato"], "rinforzi": c["rinforzi"],
             "in_carico_altro": c["in_carico_altro"], "doppie": c["doppie"], "annullate": c["annullate"],
@@ -1847,7 +2341,9 @@ def build(now: datetime, finals: dict) -> dict:
             "controllati": c["controllati"], "non_comparse": c["non_comparse"],
             "seguite": c["seguite"], "assegnate_certe": c["assegnate_certe"], "mezzo_certo": c["mezzo_certo"],
             "chiuse_verificate": c["chiuse_verificate"], "non_determinabili": c["non_determinabili"],
-            "scambi": c["scambi"],
+            "scambi": c["scambi"], "smentite": c["smentite"], "ritrovate": c["ritrovate"],
+            "sicurezza": dict(livelli[(a, giorno)]), "coda": coda[a],
+            "senza_invio_min": s_min, "senza_invio_max": s_max, "aperti_stima": aperti and round(aperti, 1),
             "ore": [ore[(a, giorno)][hh_] if (giorno != today.isoformat() or hh_ <= ora_now) else None for hh_ in range(24)],
         }
     for z in zone:
@@ -1855,7 +2351,16 @@ def build(now: datetime, finals: dict) -> dict:
     bz = [z["schede"] for z in zone]
     if bz and all(bz):
         regione["schede"] = {k: sum(b[k] or 0 for b in bz) for k in bz[0]
-                             if k not in ("ore", "eta_min", "eta_max", "senza_invio_indip")}
+                             if k not in ("ore", "eta_min", "eta_max", "senza_invio_indip", "senza_invio_min", "senza_invio_max",
+                                          "aperti_stima", "sicurezza", "coda")}
+        regione["schede"]["sicurezza"] = {k: sum(b["sicurezza"].get(k, 0) for b in bz)
+                                          for k in sorted({k for b in bz for k in b["sicurezza"]})}
+        regione["schede"]["coda"] = [r for b in bz for r in b["coda"]]
+        # sulle somme, non somma degli intervalli: gli scarti casuali delle zone si compensano
+        ap = [b["aperti_stima"] for b in bz]
+        r_ = regione["schede"]
+        r_["senza_invio_min"], r_["senza_invio_max"] = intervallo_senza(
+            r_["schede"], r_["senza_mezzo"] - r_["senza_mezzo_ieri"], r_["senza_invio"], sum(ap) if None not in ap else None)
         ind = [b["senza_invio_indip"] for b in bz]
         regione["schede"]["senza_invio_indip"] = sum(ind) if all(v is not None for v in ind) else None
         regione["schede"]["ore"] = [None if any(b["ore"][hh_] is None for b in bz) else
@@ -1864,6 +2369,8 @@ def build(now: datetime, finals: dict) -> dict:
     else:
         regione["schede"] = None
 
+    if TUTTE_LE_SCHEDE:
+        out["_schede"] = tutte
     feed.sort(key=lambda e: e["t"], reverse=True)
     rilevanti = [e for e in feed if e["k"] == "r"]
     uscite = [e for e in feed if e["k"] == "u"][:FEED_MAX]
@@ -1932,13 +2439,24 @@ def main() -> int:
     ap.add_argument("--only-build", action="store_true", help="ricalcola i JSON senza leggere l'API")
     args = ap.parse_args()
 
+    saltata = False
+    payload = {}
+    if not args.only_build:
+        try:
+            payload = json.load(open(args.from_file, encoding="utf-8")) if args.from_file else fetch()
+        except AreuNonRisponde as e:
+            # niente da salvare: il sito si ripubblica con l'ultima lettura riuscita e il job non fallisce
+            saltata = True
+            print(f"::warning title=Lettura saltata::AREU non risponde dopo {TENTATIVI} tentativi ({e})")
+    # l'ora della lettura e' quella della risposta, non quella dell'avvio: con i tentativi possono passare 30 secondi
     now = datetime.fromisoformat(args.now).astimezone(TZ) if args.now else datetime.now(TZ)
     now = now.replace(second=0, microsecond=0)
 
-    if args.only_build:
+    if args.only_build or saltata:
         finals = upsert_giornaliero([])
+        if args.only_store:
+            return 0
     else:
-        payload = json.load(open(args.from_file, encoding="utf-8")) if args.from_file else fetch()
         in_corso = [normalize(r) for r in payload.get("in_corso", [])]
         del_giorno = [normalize(r) for r in payload.get("del_giorno", [])]
         if not in_corso:
@@ -1955,11 +2473,11 @@ def main() -> int:
             return 0
 
     out = build(now, finals)
-    if not args.only_build:
+    if not args.only_build and not saltata:
         out["latest.json"]["avvisi_formato"] = avvisi_formato
     for name, obj in out.items():
         write_json(args.out, name, obj)
-    print(f"{now:%Y-%m-%d %H:%M}  ok")
+    print(f"{now:%Y-%m-%d %H:%M}  {'lettura saltata, sito con i dati delle ' + out['latest.json']['snapshot'][11:16] if saltata else 'ok'}")
     return 0
 
 
